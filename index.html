@@ -3,8 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Vehicle Bay Tracker v5.2 - Cloud Sync</title>
-<meta name="version" content="5.2">
+<title>Vehicle Bay Tracker v6.0 - Auth & Workshop System</title>
+<meta name="version" content="6.0">
+
+<!-- Firebase SDKs (Compat version for single-file HTML) -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
 <style>
 :root{
   --bg:#0b1120;
@@ -48,6 +54,19 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .brand h1{font-size:1.4rem;font-weight:800;background:linear-gradient(90deg,var(--accent),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
 .brand .sub{font-size:.78rem;color:var(--muted)}
 .header-ctrls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+/* User Info Header Pill */
+.user-pill{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:6px 14px}
+.user-avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--purple));color:#fff;font-weight:800;font-size:.85rem;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
+.user-info{display:flex;flex-direction:column}
+.user-name-role{font-size:.8rem;font-weight:700;line-height:1.3}
+.user-name-role span{color:var(--muted);font-weight:600}
+.role-badge{font-size:.62rem;font-weight:800;padding:2px 6px;border-radius:4px;text-transform:uppercase;letter-spacing:.04em;display:inline-block;margin-left:4px}
+.role-admin{background:rgba(239,68,68,.18);color:var(--red);border:1px solid rgba(239,68,68,.3)}
+.role-executive{background:rgba(59,130,246,.18);color:var(--accent);border:1px solid rgba(59,130,246,.3)}
+.btn-logout{padding:6px 10px;font-size:.75rem;border-radius:8px;background:transparent;border:1px solid var(--border);color:var(--muted);cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:4px}
+.btn-logout:hover{background:var(--red);color:#fff;border-color:var(--red)}
+
 .theme-toggle{width:44px;height:44px;border-radius:10px;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.2rem;transition:all .2s}
 .theme-toggle:hover{background:var(--border);transform:scale(1.05)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:20px}
@@ -68,10 +87,14 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .stat.total .num{color:var(--purple)}
 .stat.revenue .num{color:var(--pink)}
 .stat .lbl{font-size:.7rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.tabs{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--border);flex-wrap:wrap}
-.tab{padding:10px 18px;background:0 0;border:0;color:var(--muted);font-size:.88rem;font-weight:600;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:8px 8px 0 0;white-space:nowrap;transition:all .15s}
+.tabs{display:flex;gap:4px;margin-bottom:20px;border-bottom:2px solid var(--border);flex-wrap:wrap;position:relative}
+.tab{padding:10px 18px;background:0 0;border:0;color:var(--muted);font-size:.88rem;font-weight:600;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:8px 8px 0 0;white-space:nowrap;transition:all .15s;position:relative}
 .tab:hover{color:var(--text);background:rgba(128,128,128,.05)}
 .tab.on{color:var(--accent);border-bottom-color:var(--accent);background:rgba(59,130,246,.08)}
+
+/* Tab Badge for Pending Approvals */
+.tab-badge{background:var(--red);color:#fff;font-size:.65rem;font-weight:800;padding:2px 6px;border-radius:999px;margin-left:6px;display:none}
+
 .pane{display:none}
 .pane.on{display:block;animation:fade .25s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
@@ -97,6 +120,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .bay.work{border-color:var(--amber);background:linear-gradient(145deg,var(--card),rgba(245,158,11,.04))}
 .bay.done{border-color:var(--blue);background:linear-gradient(145deg,var(--card),rgba(6,182,212,.04))}
 .bay.overdue{border-color:var(--red);animation:pulse 2s infinite;background:linear-gradient(145deg,var(--card),rgba(239,68,68,.04))}
+
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.3)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}
 .pri-badge{position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-radius:0 12px 0 0;z-index:2}
 .pri-high{border-color:transparent var(--red) transparent transparent;border-width:0 32px 32px 0}
@@ -107,6 +131,8 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .bay:hover .bay-actions{opacity:1}
 .q-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.8rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .12s}
 .q-btn:hover{transform:scale(1.12)}
+.q-btn.add-btn{width:auto;padding:0 8px;background:var(--green);color:#fff;border-color:var(--green);font-weight:700;font-size:.75rem;gap:3px}
+.q-btn.add-btn:hover{background:#16a34a;border-color:#16a34a}
 .q-btn.cycle:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
 .q-btn.close:hover{background:var(--green);color:#fff;border-color:var(--green)}
 .q-btn.msg:hover{background:var(--purple);color:#fff;border-color:var(--purple)}
@@ -123,6 +149,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .tag-overdue{background:rgba(239,68,68,.12);color:var(--red)}
 .bay-mech{font-size:.75rem;color:var(--muted);margin-top:auto}
 .bay-time{font-size:.7rem;color:var(--muted)}
+.bay-audit{font-size:.65rem;color:var(--muted);margin-top:4px;font-style:italic;border-top:1px dashed var(--border);padding-top:2px}
 .bay-note{font-size:.72rem;color:var(--muted);margin-top:3px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .bay-jc{font-size:.7rem;color:var(--muted);margin-bottom:2px}
 .bay-cost{font-size:.8rem;font-weight:700;color:var(--pink);margin-top:2px}
@@ -159,6 +186,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .msg{font-size:.78rem;padding:8px 10px;border-radius:8px;margin-bottom:6px;background:var(--card);border-left:3px solid var(--accent);animation:msgIn .2s ease}
 @keyframes msgIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
 .msg-time{font-size:.65rem;color:var(--muted);margin-bottom:2px;font-weight:600}
+.msg-author{color:var(--accent);font-weight:700;margin-right:6px}
 .msg-input{display:flex;gap:8px}
 .msg-input input{flex:1;padding:8px 12px;border-radius:8px;border:2px solid var(--border);background:var(--bg);color:var(--text);outline:0;font-size:.9rem}
 .msg-input input:focus{border-color:var(--accent)}
@@ -169,6 +197,38 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .ac-item{padding:8px 12px;cursor:pointer;font-size:.85rem;border-bottom:1px solid var(--border);transition:all .1s}
 .ac-item:hover{background:var(--accent);color:#fff}
 .ac-item:last-child{border-bottom:0}
+
+/* User Management Table */
+.user-tbl{width:100%;border-collapse:collapse;font-size:.85rem;margin-top:12px}
+.user-tbl th{background:var(--bg);padding:10px 12px;border:1px solid var(--border);text-align:left;color:var(--muted);font-size:.72rem;text-transform:uppercase}
+.user-tbl td{padding:10px 12px;border:1px solid var(--border);vertical-align:middle}
+.user-tbl tr:nth-child(even){background:rgba(128,128,128,.02)}
+.status-pill{font-size:.65rem;font-weight:800;padding:3px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.03em;display:inline-block}
+.status-pending{background:rgba(245,158,11,.15);color:var(--amber);border:1px solid rgba(245,158,11,.3)}
+.status-active{background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.3)}
+.status-rejected{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3)}
+.status-disabled{background:rgba(148,163,184,.15);color:var(--muted);border:1px solid rgba(148,163,184,.3)}
+
+/* AUTH OVERLAY & SCREENS */
+.auth-overlay{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(10px)}
+.auth-box{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:36px 32px;width:100%;max-width:440px;box-shadow:var(--shadow);text-align:center;animation:fade .3s ease}
+.auth-box .brand-icon{font-size:2.8rem;margin-bottom:6px}
+.auth-box h2{font-size:1.4rem;font-weight:800;margin-bottom:4px;background:linear-gradient(90deg,var(--accent),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.auth-box .sub-txt{font-size:.85rem;color:var(--muted);margin-bottom:20px}
+
+/* Role Selector Switch */
+.role-switch{display:flex;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:4px;margin-bottom:18px}
+.role-btn{flex:1;padding:8px 12px;border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:700;border-radius:8px;cursor:pointer;transition:all .15s}
+.role-btn.active{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(59,130,246,.3)}
+
+.auth-form{display:flex;flex-direction:column;gap:12px;text-align:left}
+.auth-err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:var(--red);padding:10px 12px;border-radius:10px;font-size:.82rem;display:none;margin-bottom:12px}
+.auth-success{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:var(--green);padding:10px 12px;border-radius:10px;font-size:.82rem;display:none;margin-bottom:12px}
+
+.auth-links{display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:.82rem}
+.auth-links a{color:var(--accent);text-decoration:none;font-weight:600}
+.auth-links a:hover{text-decoration:underline}
+
 .cal-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
 .cal-hd h2{font-size:1.25rem}
 .cal-nav{display:flex;gap:8px}
@@ -266,6 +326,7 @@ canvas{max-width:100%}
 .sync-status .dot.online{background:var(--green)}
 .sync-status .dot.syncing{background:var(--amber);animation:pulse 1s infinite}
 .sync-status .dot.offline{background:var(--red)}
+
 @media(max-width:768px){
 .bays{grid-template-columns:repeat(2,1fr)}
 .cal-grid{grid-template-columns:repeat(7,1fr);gap:3px}
@@ -292,9 +353,101 @@ body{background:#fff!important;color:#1a1a1a!important}
 </head>
 <body>
 
+<!-- AUTH OVERLAY / LOGIN & REGISTER GATE -->
+<div class="auth-overlay" id="authOverlay">
+  <!-- VIEW 1: SIGN IN -->
+  <div class="auth-box" id="authBoxLogin">
+    <div class="brand-icon">🚘</div>
+    <h2>Vehicle Bay Tracker</h2>
+    <div class="sub-txt">Sign in to access workshop bays</div>
+    
+    <div class="auth-err" id="authErr"></div>
+    <div class="auth-success" id="authSuccess"></div>
+
+    <!-- Role Selection Toggle -->
+    <div class="role-switch">
+      <button class="role-btn active" id="btnRoleAdmin" onclick="setAuthRoleMode('admin')">👑 Admin</button>
+      <button class="role-btn" id="btnRoleExecutive" onclick="setAuthRoleMode('executive')">👤 Executive</button>
+    </div>
+
+    <!-- ADMIN LOGIN FORM -->
+    <div id="adminLoginForm">
+      <form class="auth-form" onsubmit="handleAdminCodeLogin(event)">
+        <div class="fg">
+          <label>Admin Passcode Number</label>
+          <input type="text" id="adminPasscode" value="5957Y" placeholder="5957Y" required style="font-size:1.15rem;font-weight:800;letter-spacing:2px;text-align:center;text-transform:uppercase">
+        </div>
+        <button type="submit" class="btn btn-pri" style="width:100%;justify-content:center;padding:12px;margin-top:4px">Login as Admin (5957Y)</button>
+      </form>
+      <div style="margin-top:14px;font-size:.78rem;color:var(--muted);text-align:center">
+        Enter unique admin passcode <strong>5957Y</strong> for full Admin access.
+      </div>
+    </div>
+
+    <!-- EXECUTIVE LOGIN FORM -->
+    <div id="execLoginForm" style="display:none">
+      <form class="auth-form" onsubmit="handleSignIn(event)">
+        <div class="fg">
+          <label>Email Address</label>
+          <input type="email" id="authEmail" placeholder="user@workshop.com" autocomplete="email">
+        </div>
+        <div class="fg">
+          <label>Password</label>
+          <input type="password" id="authPassword" placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn btn-pri" style="width:100%;justify-content:center;padding:12px;margin-top:4px" id="authSubmitBtn">Executive Sign In</button>
+      </form>
+      <div class="auth-links">
+        <a href="javascript:void(0)" onclick="showForgotPassword()">Forgot Password?</a>
+        <a href="javascript:void(0)" onclick="showRequestAccessView()">Request Access</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 2: EXECUTIVE REQUEST ACCESS -->
+  <div class="auth-box" id="authBoxRegister" style="display:none">
+    <div class="brand-icon">📋</div>
+    <h2>Request Executive Access</h2>
+    <div class="sub-txt">Submit your details for Admin approval</div>
+    
+    <div class="auth-err" id="regErr"></div>
+
+    <form class="auth-form" onsubmit="handleRegisterExecutive(event)">
+      <div class="fg">
+        <label>Full Name</label>
+        <input type="text" id="regName" placeholder="John Mechanic" required>
+      </div>
+      <div class="fg">
+        <label>Email Address</label>
+        <input type="email" id="regEmail" placeholder="john@workshop.com" required>
+      </div>
+      <div class="fg">
+        <label>Phone Number (Optional)</label>
+        <input type="tel" id="regPhone" placeholder="+1 234 567 890">
+      </div>
+      <div class="row">
+        <div class="fg">
+          <label>Password</label>
+          <input type="password" id="regPassword" placeholder="••••••••" required minlength="6">
+        </div>
+        <div class="fg">
+          <label>Confirm Password</label>
+          <input type="password" id="regConfirmPassword" placeholder="••••••••" required minlength="6">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-pri" style="width:100%;justify-content:center;padding:12px;margin-top:4px" id="regSubmitBtn">Submit Access Request</button>
+    </form>
+
+    <div class="auth-links" style="justify-content:center;margin-top:16px">
+      <a href="javascript:void(0)" onclick="showLoginView()">Back to Sign In</a>
+    </div>
+  </div>
+</div>
+
 <div class="notif-bar" id="notifBar"></div>
 
-<div class="container" id="app">
+<!-- MAIN APP CONTAINER (HIDDEN UNTIL AUTH VERIFIED) -->
+<div class="container" id="app" style="display:none">
   <div class="header">
     <div class="brand">
       <div class="logo-box" id="logoBox">LOGO</div>
@@ -304,10 +457,21 @@ body{background:#fff!important;color:#1a1a1a!important}
       </div>
     </div>
     <div class="header-ctrls">
+      <!-- Welcome User Pill -->
+      <div class="user-pill">
+        <div class="user-avatar" id="userAvatar">U</div>
+        <div class="user-info">
+          <div class="user-name-role" id="userNameRole">Welcome, User <span id="userRoleTag"></span></div>
+        </div>
+        <button class="btn-logout" onclick="doSignOut()" title="Logout">
+          <span>🚪</span> Logout
+        </button>
+      </div>
+
       <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()" title="Toggle Theme">🌙</button>
       <input type="date" class="inp inp-sm" id="datePick">
-      <button class="btn btn-sec" onclick="doPrint()">Print</button>
-      <button class="btn btn-sec" onclick="goTab('settings')">Settings</button>
+      <button class="btn btn-sec admin-only" onclick="doPrint()">Print</button>
+      <button class="btn btn-sec admin-only" onclick="goTab('settings')">Settings</button>
     </div>
   </div>
 
@@ -317,8 +481,10 @@ body{background:#fff!important;color:#1a1a1a!important}
     <button class="tab on" onclick="goTab('dash')" data-t="dash">Dashboard</button>
     <button class="tab" onclick="goTab('cal')" data-t="cal">Calendar</button>
     <button class="tab" onclick="goTab('hist')" data-t="hist">History</button>
-    <button class="tab" onclick="goTab('reports')" data-t="reports">Reports</button>
-    <button class="tab" onclick="goTab('settings')" data-t="settings">Settings</button>
+    <button class="tab admin-only" onclick="goTab('reports')" data-t="reports" id="tabReports">Reports</button>
+    <button class="tab admin-only" onclick="goTab('settings')" data-t="settings" id="tabSettings">
+      Settings <span class="tab-badge" id="pendingBadge">0</span>
+    </button>
   </div>
 
   <div id="pane-dash" class="pane on">
@@ -340,9 +506,9 @@ body{background:#fff!important;color:#1a1a1a!important}
         <option value="medium">Medium</option>
         <option value="low">Low</option>
       </select>
-      <button class="btn btn-sec" onclick="copyYesterday()">Copy Yesterday</button>
-      <button class="btn btn-sec" onclick="cloneToTomorrow()">Clone to Tomorrow</button>
-      <button class="btn btn-red" onclick="resetDay()">Reset</button>
+      <button class="btn btn-sec admin-only" onclick="copyYesterday()">Copy Yesterday</button>
+      <button class="btn btn-sec admin-only" onclick="cloneToTomorrow()">Clone to Tomorrow</button>
+      <button class="btn btn-red admin-only" onclick="resetDay()">Reset</button>
     </div>
     <div class="bays" id="bayGrid"></div>
   </div>
@@ -366,7 +532,7 @@ body{background:#fff!important;color:#1a1a1a!important}
     <div class="hist-list" id="histList"></div>
   </div>
 
-  <div id="pane-reports" class="pane">
+  <div id="pane-reports" class="pane admin-only">
     <div class="reports">
       <div class="rep-card"><h3>Status Distribution</h3><div class="chart-wrap"><canvas id="cPie" width="260" height="180"></canvas></div></div>
       <div class="rep-card"><h3>Bay Utilization</h3><div class="chart-wrap"><canvas id="cBar" width="260" height="180"></canvas></div></div>
@@ -378,6 +544,35 @@ body{background:#fff!important;color:#1a1a1a!important}
       <table class="workload-tbl" id="workloadTbl">
         <thead><tr><th>Mechanic</th><th>Active Jobs</th><th>Completed</th><th>Total Revenue</th></tr></thead>
         <tbody></tbody>
+      </table>
+    </div>
+
+    <!-- TAT COMPLIANCE & VEHICLE DELAY REPORT CARD -->
+    <div class="rep-card" style="margin-top:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+        <h3>⏱️ TAT Compliance & Vehicle Completion Delay Report</h3>
+        <button class="btn btn-sec" style="font-size:.78rem;padding:6px 12px" onclick="expTATReportCSV()">📥 Export TAT Report CSV</button>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:12px;margin-bottom:16px" id="tatSummaryKpi">
+      </div>
+
+      <table class="workload-tbl" id="tatReportTbl">
+        <thead>
+          <tr>
+            <th>Vehicle & JC</th>
+            <th>Gate In</th>
+            <th>ROT Hours</th>
+            <th>Expected TAT</th>
+            <th>Actual Out</th>
+            <th>TAT Status</th>
+            <th>Completion Delay</th>
+          </tr>
+        </thead>
+        <tbody id="tatReportTblBody">
+          <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">Loading TAT compliance report...</td></tr>
+        </tbody>
       </table>
     </div>
     <div style="font-size:.9rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:20px 0 12px">Export</div>
@@ -392,9 +587,32 @@ body{background:#fff!important;color:#1a1a1a!important}
     <input type="file" id="fileUp" accept=".json" style="display:none" onchange="impJSON(this)">
   </div>
 
-  <div id="pane-settings" class="pane">
+  <div id="pane-settings" class="pane admin-only">
+    <!-- PENDING APPROVALS & USER MANAGEMENT PANEL -->
     <div class="set-sect">
-      <h3>&#127970; Company Branding</h3>
+      <h3>👥 User Management & Pending Approvals</h3>
+      <div style="margin-bottom:14px;font-size:.85rem;color:var(--muted)">
+        Review executive registration requests, approve/reject access, and manage user statuses.
+      </div>
+      <table class="user-tbl" id="userTbl">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Requested Date</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="userTblBody">
+          <tr><td colspan="6" style="text-align:center;color:var(--muted)">Loading user directory...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="set-sect">
+      <h3>🏢 Company Branding</h3>
       <div class="row">
         <div class="fg">
           <label>Logo</label>
@@ -408,7 +626,7 @@ body{background:#fff!important;color:#1a1a1a!important}
       </div>
     </div>
     <div class="set-sect">
-      <h3>&#128295; Workshop</h3>
+      <h3>🔧 Workshop</h3>
       <div class="row">
         <div class="fg"><label>Overdue (days)</label><input type="number" id="setOverdue" min="1" onchange="saveSet()"></div>
         <div class="fg">
@@ -436,7 +654,7 @@ body{background:#fff!important;color:#1a1a1a!important}
       </div>
     </div>
     <div class="set-sect">
-      <h3>&#128190; Data & Cloud Sync</h3>
+      <h3>💾 Data & Cloud Sync</h3>
       <div class="ctrls">
         <button class="btn btn-grn" onclick="expJSON()">Save Backup</button>
         <button class="btn btn-sec" onclick="document.getElementById('fileUp').click()">Load Backup</button>
@@ -463,9 +681,13 @@ body{background:#fff!important;color:#1a1a1a!important}
       <div class="fg"><label>Customer</label><input type="text" id="mCust" placeholder="John Smith"></div>
       <div class="fg"><label>Phone</label><input type="tel" id="mPhone" placeholder="+1 234 567 890"></div>
     </div>
-    <div class="row">
+    <div class="row" style="grid-template-columns: 1fr 1fr 1fr;">
       <div class="fg"><label>Gate In Time</label><input type="time" id="mGateIn" onchange="updateTAT()"></div>
-      <div class="fg"><label>TAT (Gate In + 4h)</label><input type="time" id="mTAT" readonly style="opacity:.85"></div>
+      <div class="fg"><label>ROT (Hours)</label><input type="number" id="mROT" min="0" step="0.5" placeholder="0" oninput="updateTAT()" onchange="updateTAT()"></div>
+      <div class="fg"><label>TAT (Gate In + ROT + 4h)</label><input type="time" id="mTAT" readonly style="opacity:.85"></div>
+    </div>
+    <div id="tatDelayAlert" style="display:none;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.4);color:var(--red);padding:10px 14px;border-radius:10px;font-size:.85rem;font-weight:700;margin-bottom:12px;align-items:center;gap:8px">
+      <span style="font-size:1.2rem">⚠️</span> <span id="tatDelayText">Delayed by 0 hours</span>
     </div>
     <div class="row">
       <div class="fg"><label>In Time (auto)</label><input type="time" id="mIn"></div>
@@ -475,10 +697,13 @@ body{background:#fff!important;color:#1a1a1a!important}
       <div class="fg"><label>Mechanic</label><input type="text" id="mMech" placeholder="Mechanic name"></div>
       <div class="fg"><label>In Date</label><input type="date" id="mInDate"></div>
     </div>
-    <div class="row">
+
+    <!-- Cost fields hidden for executives -->
+    <div class="row admin-only-field">
       <div class="fg"><label>Parts Cost ($)</label><input type="number" id="mParts" min="0" step="0.01" placeholder="0.00"></div>
       <div class="fg"><label>Labor Cost ($)</label><input type="number" id="mLabor" min="0" step="0.01" placeholder="0.00"></div>
     </div>
+
     <div class="fg">
       <label>Priority</label>
       <div class="pri-sel">
@@ -511,10 +736,10 @@ body{background:#fff!important;color:#1a1a1a!important}
       </div>
     </div>
     <div class="modal-acts">
-      <button class="btn btn-pri" onclick="saveBay()">&#128190; Save</button>
+      <button class="btn btn-pri" id="btnSaveBay" onclick="saveBay()">&#128190; Save</button>
       <button class="btn btn-grn" onclick="closeAndNew()" id="btnCloseNew" style="display:none">&#9989; Close & New</button>
       <button class="btn btn-sec" onclick="closeMod()">Cancel</button>
-      <button class="btn btn-red" onclick="clearBay()">&#128465; Clear</button>
+      <button class="btn btn-red admin-only" id="btnClearBay" onclick="clearBay()">&#128465; Clear</button>
     </div>
   </div>
 </div>
@@ -537,9 +762,16 @@ body{background:#fff!important;color:#1a1a1a!important}
   </div>
   <div class="print-sum" id="pSum"></div>
   <table class="print-tbl">
-    <thead><tr><th>Bay</th><th>Job Card</th><th>Vehicle</th><th>Customer</th><th>Phone</th><th>Status</th><th>Priority</th><th>Days</th><th>Mechanic</th><th>Parts</th><th>Labor</th><th>Total</th><th>Gate In</th><th>TAT</th><th>In</th><th>Out</th><th>Notes</th></tr></thead>
+    <thead><tr><th>Bay</th><th>Job Card</th><th>Vehicle</th><th>Customer</th><th>Phone</th><th>Status</th><th>Priority</th><th>Days</th><th>Mechanic</th><th>Parts</th><th>Labor</th><th>Total</th><th>Gate In</th><th>TAT</th><th>Delay</th><th>In</th><th>Out</th><th>Notes</th></tr></thead>
     <tbody id="pBody"></tbody>
   </table>
+  <div style="margin-top:24px;">
+    <h2 style="font-size:1.3rem;font-weight:800;margin-bottom:12px;color:#1a1a1a;">Same-Day Bay History</h2>
+    <table class="print-tbl">
+      <thead><tr><th>Bay</th><th>Job Card</th><th>Vehicle</th><th>Customer</th><th>Phone</th><th>Status</th><th>Priority</th><th>Mechanic</th><th>Gate In</th><th>TAT</th><th>Delay</th><th>Out Time</th><th>Parts</th><th>Labor</th><th>Total</th><th>Notes</th><th>Cleared At</th></tr></thead>
+      <tbody id="pSameDayBody"></tbody>
+    </table>
+  </div>
   <div style="margin-top:24px;">
     <h2 style="font-size:1.3rem;font-weight:800;margin-bottom:12px;color:#1a1a1a;">Bay History (Previous Jobs)</h2>
     <table class="print-tbl">
@@ -564,20 +796,11 @@ body{background:#fff!important;color:#1a1a1a!important}
 </div>
 
 <script>
-// ============================================================
-//  SUPABASE CONFIGURATION - UPDATE THESE VALUES
-//  Get these from: https://supabase.com/dashboard/project/_/settings/api
-// ============================================================
-const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
-const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
-// ============================================================
+function fmtDate(d) { return d.toISOString().split('T')[0]; }
 
-// ============================================================
-//  APPLICATION CODE
-// ============================================================
-const KEY = 'vbt_v5';
-const BAK = 'vbt_v5_bak';
-const DEF = {
+// Application Key and Defaults
+var KEY = 'vbt_v6';
+var DEF = {
   coName: 'Vehicle Bay Tracker',
   coSub: 'Workshop Management System',
   logo: '',
@@ -590,7 +813,8 @@ const DEF = {
   backupInterval: 30
 };
 
-let S = {
+// Global App State
+var S = {
   date: fmtDate(new Date()),
   cal: new Date(),
   data: {},
@@ -599,23 +823,147 @@ let S = {
   repNum: 1,
   bayOrder: []
 };
-let editId = null;
-let audioCtx = null;
-let backupTimer = null;
-let syncInProgress = false;
+window.S = S;
 
-function fmtDate(d) { return d.toISOString().split('T')[0]; }
-function nowHM() { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
-function calcTAT(hm) {
-  if (!hm || !/^\d{2}:\d{2}$/.test(hm)) return '';
-  const [h,m] = hm.split(':').map(Number);
-  const total = (h * 60 + m + 4 * 60) % (24 * 60);
-  return String(Math.floor(total/60)).padStart(2,'0') + ':' + String(total%60).padStart(2,'0');
+// Auth & User Profile State
+var currentUser = null;
+var userProfile = null;
+var authRoleMode = 'admin'; // 'admin' | 'executive' toggle in login
+var lastActivityTime = Date.now();
+var EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
+
+var editId = null;
+var audioCtx = null;
+var backupTimer = null;
+var syncInProgress = false;
+var isFirstAppInit = true;
+
+// ============================================================
+//  FIREBASE CONFIGURATION
+// ============================================================
+var firebaseConfig = {
+  apiKey: "AIzaSyDummyApiKeyForFirebaseAppAuth001",
+  authDomain: "tracker-cad5a.firebaseapp.com",
+  databaseURL: "https://tracker-cad5a-default-rtdb.firebaseio.com",
+  projectId: "tracker-cad5a"
+};
+
+// Initialize Firebase JS SDK safely
+var firebaseApp, auth, db;
+try {
+  if (!firebase.apps.length) {
+    firebaseApp = firebase.initializeApp(firebaseConfig);
+  } else {
+    firebaseApp = firebase.app();
+  }
+  db = firebase.database();
+} catch (e) {
+  console.log("Firebase DB init note:", e);
 }
+
+try {
+  auth = firebase.auth();
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+} catch (e) {
+  console.log("Firebase Auth init note:", e);
+}
+
+function nowHM() { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
+function calcTAT(hm, rotHours) {
+  const parsed = parseTimeString(hm);
+  if (!parsed) return '';
+  const rot = parseFloat(rotHours) || 0;
+  const total = Math.round(parsed.h * 60 + parsed.m + (rot + 4) * 60) % (24 * 60);
+  const finalH = Math.floor(total / 60);
+  const finalM = total % 60;
+  return String(finalH).padStart(2,'0') + ':' + String(finalM).padStart(2,'0');
+}
+
 function updateTAT() {
   const g = document.getElementById('mGateIn');
+  const iIn = document.getElementById('mIn');
+  const r = document.getElementById('mROT');
   const t = document.getElementById('mTAT');
-  if (g && t) t.value = calcTAT(g.value);
+  const inDate = document.getElementById('mInDate')?.value;
+  const gateVal = g ? g.value : '';
+  const inVal = iIn ? iIn.value : '';
+
+  if (t) t.value = calcTAT(gateVal || inVal, r ? r.value : 0);
+
+  const delay = getTATDelay(gateVal, r ? r.value : 0, inDate, '', '', inVal);
+  const alertBox = $('tatDelayAlert');
+  const alertTxt = $('tatDelayText');
+  if (alertBox && alertTxt) {
+    if (delay) {
+      alertTxt.textContent = `TAT OVERDUE: Delayed by ${delay.text}!`;
+      alertBox.style.display = 'flex';
+    } else {
+      alertBox.style.display = 'none';
+    }
+  }
+}
+
+function parseTimeString(tStr) {
+  if (!tStr) return null;
+  const s = String(tStr).trim();
+  const m = s.match(/^(\d{1,2}):(\d{1,2})/);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  let min = parseInt(m[2], 10);
+  if (s.toLowerCase().includes('pm') && h < 12) h += 12;
+  if (s.toLowerCase().includes('am') && h === 12) h = 0;
+  return { h: h, m: min };
+}
+
+function getTATDelay(gateIn, rotHours, inDate, status, outTime, inTime) {
+  const rawIn = gateIn || inTime || '';
+  const parsedIn = parseTimeString(rawIn);
+  if (!parsedIn) return null;
+
+  let dateStr = (typeof S !== 'undefined' && S.date) ? S.date : new Date().toISOString().split('T')[0];
+  if (inDate) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(inDate)) {
+      dateStr = inDate;
+    } else if (inDate.includes('/')) {
+      const parts = inDate.split('/');
+      if (parts.length === 3) {
+        if (parts[0].length === 4) dateStr = `${parts[0]}-${parts[1].padStart(2,'0')}-${parts[2].padStart(2,'0')}`;
+        else if (parts[2].length === 4) dateStr = `${parts[2]}-${parts[0].padStart(2,'0')}-${parts[1].padStart(2,'0')}`;
+      }
+    }
+  }
+
+  const gateInDate = new Date(dateStr + 'T' + String(parsedIn.h).padStart(2,'0') + ':' + String(parsedIn.m).padStart(2,'0') + ':00');
+  if (isNaN(gateInDate.getTime())) return null;
+
+  const rot = parseFloat(rotHours) || 0;
+  const tatMs = gateInDate.getTime() + (rot + 4) * 3600000;
+  const tatDate = new Date(tatMs);
+
+  let refDate = new Date();
+  const parsedOut = parseTimeString(outTime);
+  const stLower = String(status || '').toLowerCase();
+
+  if ((stLower === 'done' || parsedOut) && parsedOut) {
+    refDate = new Date(dateStr + 'T' + String(parsedOut.h).padStart(2,'0') + ':' + String(parsedOut.m).padStart(2,'0') + ':00');
+  }
+
+  if (refDate.getTime() > tatDate.getTime()) {
+    const diffMs = refDate.getTime() - tatDate.getTime();
+    const totalMins = Math.floor(diffMs / 60000);
+    if (totalMins <= 0) return null;
+
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return {
+      hours: hrs,
+      mins: mins,
+      totalMins: totalMins,
+      text: hrs > 0 ? (hrs + 'h' + (mins > 0 ? ' ' + mins + 'm' : '')) : (mins + ' mins')
+    };
+  }
+
+  return null;
 }
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, html) {
@@ -629,7 +977,7 @@ function initAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 }
 function playSound(type) {
-  if (S.set.sound === false) return;
+  if (typeof S !== 'undefined' && S && S.set && S.set.sound === false) return;
   try {
     initAudio();
     const osc = audioCtx.createOscillator();
@@ -638,37 +986,24 @@ function playSound(type) {
     gain.connect(audioCtx.destination);
     const now = audioCtx.currentTime;
     if (type === 'success') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(523, now);
-      osc.frequency.setValueAtTime(659, now + 0.1);
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(523, now); osc.frequency.setValueAtTime(659, now + 0.1);
+      gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
       osc.start(now); osc.stop(now + 0.3);
     } else if (type === 'error') {
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(200, now);
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+      osc.type = 'square'; osc.frequency.setValueAtTime(200, now);
+      gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
       osc.start(now); osc.stop(now + 0.2);
     } else if (type === 'notify') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, now);
-      osc.frequency.setValueAtTime(1100, now + 0.08);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(880, now); osc.frequency.setValueAtTime(1100, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
       osc.start(now); osc.stop(now + 0.18);
     } else if (type === 'click') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(1200, now);
-      gain.gain.setValueAtTime(0.04, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.04);
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(1200, now);
+      gain.gain.setValueAtTime(0.04, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.04);
       osc.start(now); osc.stop(now + 0.04);
     } else if (type === 'message') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(600, now);
-      osc.frequency.setValueAtTime(800, now + 0.05);
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(600, now); osc.frequency.setValueAtTime(800, now + 0.05);
+      gain.gain.setValueAtTime(0.06, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
       osc.start(now); osc.stop(now + 0.12);
     }
   } catch(e) {}
@@ -701,84 +1036,597 @@ function updateSyncStatus(status, message) {
   const dot = $('syncDot');
   const text = $('syncText');
   const time = $('syncTime');
-  
   if (status === 'online') {
-    dot.className = 'dot online';
-    text.textContent = message || 'Synced';
-    time.textContent = new Date().toLocaleTimeString();
+    dot.className = 'dot online'; text.textContent = message || 'Synced'; time.textContent = new Date().toLocaleTimeString();
   } else if (status === 'syncing') {
-    dot.className = 'dot syncing';
-    text.textContent = message || 'Syncing...';
+    dot.className = 'dot syncing'; text.textContent = message || 'Syncing...';
   } else {
-    dot.className = 'dot offline';
-    text.textContent = message || 'Offline';
+    dot.className = 'dot offline'; text.textContent = message || 'Offline';
   }
 }
 
 // ============================================================
-//  SUPABASE CLOUD FUNCTIONS
+//  AUTHENTICATION & ROLE SYSTEM
+// ============================================================
+function isAdmin() {
+  return userProfile && userProfile.role === 'admin';
+}
+
+function setAuthRoleMode(role) {
+  authRoleMode = role || 'admin';
+  const btnAdmin = $('btnRoleAdmin');
+  const btnExec = $('btnRoleExecutive');
+  const adminForm = $('adminLoginForm');
+  const execForm = $('execLoginForm');
+
+  if (btnAdmin) btnAdmin.className = 'role-btn ' + (role === 'admin' ? 'active' : '');
+  if (btnExec) btnExec.className = 'role-btn ' + (role === 'executive' ? 'active' : '');
+
+  if (role === 'admin') {
+    if (adminForm) adminForm.style.display = 'block';
+    if (execForm) execForm.style.display = 'none';
+  } else {
+    if (adminForm) adminForm.style.display = 'none';
+    if (execForm) execForm.style.display = 'block';
+  }
+}
+
+function handleAdminCodeLogin(e) {
+  if (e) e.preventDefault();
+  const code = ($('adminPasscode')?.value || '').trim().toUpperCase();
+  if (code === '5957Y') {
+    userProfile = {
+      name: 'Admin Owner',
+      email: 'admin@workshop.com',
+      role: 'admin',
+      status: 'active',
+      createdAt: new Date().toISOString()
+    };
+    lastActivityTime = Date.now();
+    $('authOverlay').style.display = 'none';
+    $('app').style.display = 'block';
+    applyRoleUI();
+    if (isFirstAppInit) {
+      isFirstAppInit = false;
+      bootApp();
+    } else {
+      renderAll();
+    }
+    if (isAdmin()) checkPendingApprovalsNotification();
+    toast('👑 Welcome Admin! Passcode 5957Y verified.');
+    playSound('success');
+  } else {
+    const errBox = $('authErr');
+    if (errBox) {
+      errBox.textContent = "Invalid Admin Passcode Number. Please enter 5957Y.";
+      errBox.style.display = 'block';
+    }
+    playSound('error');
+  }
+}
+
+function showLoginView() {
+  $('authOverlay').style.display = 'flex';
+  $('authBoxLogin').style.display = 'block';
+  $('authBoxRegister').style.display = 'none';
+  const errBox = $('authErr');
+  const successBox = $('authSuccess');
+  if (errBox) errBox.style.display = 'none';
+  if (successBox) successBox.style.display = 'none';
+}
+
+function showRequestAccessView() {
+  $('authBoxLogin').style.display = 'none';
+  $('authBoxRegister').style.display = 'block';
+  const regErr = $('regErr');
+  if (regErr) regErr.style.display = 'none';
+}
+
+// Listen to Auth State Changes
+if (auth) {
+  auth.onAuthStateChanged(async (user) => {
+  if (user) {
+    currentUser = user;
+    try {
+      const snapshot = await db.ref(`users/${user.uid}`).once('value');
+      
+      if (!snapshot.exists()) {
+        await auth.signOut();
+        showAuthError("User record not found in system database.");
+        return;
+      }
+
+      const uData = snapshot.val();
+      
+      if (uData.status === 'pending') {
+        await auth.signOut();
+        showAuthError("Your account is pending admin approval. Please contact your administrator.");
+        return;
+      }
+      if (uData.status === 'rejected') {
+        await auth.signOut();
+        showAuthError("Your access request was denied. Contact admin for details.");
+        return;
+      }
+      if (uData.status === 'disabled') {
+        await auth.signOut();
+        showAuthError("Your account has been disabled by an administrator.");
+        return;
+      }
+
+      userProfile = uData;
+      lastActivityTime = Date.now();
+
+      db.ref(`users/${user.uid}/lastLogin`).set(new Date().toISOString()).catch(()=>{});
+
+      $('authOverlay').style.display = 'none';
+      $('app').style.display = 'block';
+
+      applyRoleUI();
+      
+      if (isFirstAppInit) {
+        isFirstAppInit = false;
+        bootApp();
+      } else {
+        renderAll();
+      }
+
+      if (isAdmin()) checkPendingApprovalsNotification();
+
+    } catch (err) {
+      console.error('Error fetching user profile:', err);
+      showAuthError("Connection error while retrieving user profile.");
+    }
+  } else {
+    currentUser = null;
+    userProfile = null;
+    $('app').style.display = 'none';
+    showLoginView();
+  }
+});
+}
+
+function checkInitialSetup() {
+  showLoginView();
+}
+
+function showAuthError(msg) {
+  showLoginView();
+  const errBox = $('authErr');
+  errBox.textContent = msg;
+  errBox.style.display = 'block';
+  playSound('error');
+}
+
+async function getUsersData() {
+  let usersMap = {};
+  try {
+    if (db) {
+      const snap = await db.ref('users').once('value');
+      if (snap.exists() && snap.val()) {
+        usersMap = snap.val();
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const localUsers = localStorage.getItem(KEY + '_users');
+    if (localUsers) {
+      const parsed = JSON.parse(localUsers);
+      usersMap = Object.assign({}, parsed, usersMap);
+    }
+  } catch (e) {}
+
+  return usersMap;
+}
+
+async function saveUserNode(uid, uData) {
+  try {
+    if (db) await db.ref('users/' + uid).set(uData);
+  } catch (e) {}
+
+  try {
+    const all = await getUsersData();
+    all[uid] = uData;
+    localStorage.setItem(KEY + '_users', JSON.stringify(all));
+  } catch (e) {}
+}
+
+async function handleSignIn(e) {
+  e.preventDefault();
+  const email = $('authEmail').value.trim();
+  const pass = $('authPassword').value.trim();
+  const btn = $('authSubmitBtn');
+  const errBox = $('authErr');
+  const successBox = $('authSuccess');
+
+  if (errBox) errBox.style.display = 'none';
+  if (successBox) successBox.style.display = 'none';
+
+  // Check for Unique Admin Passcode 5957Y
+  const ADMIN_CODE = '5957Y';
+  if (email.toUpperCase() === ADMIN_CODE || pass.toUpperCase() === ADMIN_CODE) {
+    userProfile = {
+      name: 'Admin Owner',
+      email: 'admin@workshop.com',
+      role: 'admin',
+      status: 'active',
+      createdAt: new Date().toISOString()
+    };
+    lastActivityTime = Date.now();
+    $('authOverlay').style.display = 'none';
+    $('app').style.display = 'block';
+    applyRoleUI();
+    if (isFirstAppInit) {
+      isFirstAppInit = false;
+      bootApp();
+    } else {
+      renderAll();
+    }
+    if (isAdmin()) checkPendingApprovalsNotification();
+    toast('👑 Admin Login Successful (Code 5957Y)');
+    playSound('success');
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Signing in...'; }
+
+  try {
+    let firebaseSuccess = false;
+    // 1. Try Firebase Auth SDK
+    try {
+      if (auth) {
+        await auth.signInWithEmailAndPassword(email, pass);
+        firebaseSuccess = true;
+      }
+    } catch (authErr) {
+      console.log("Firebase Auth SDK note (falling back to user store):", authErr.message);
+    }
+
+    // 2. Fallback User Store Check
+    if (!firebaseSuccess) {
+      const users = await getUsersData();
+      const matchEntry = Object.entries(users).find(([uid, u]) => u.email && u.email.toLowerCase() === email.toLowerCase());
+
+      if (!matchEntry) {
+        throw new Error("Invalid email or password.");
+      }
+
+      const uData = matchEntry[1];
+      if (uData.password && uData.password !== pass) {
+        throw new Error("Invalid email or password.");
+      }
+
+      if (uData.status === 'pending') {
+        throw new Error("Your account is pending admin approval. Please contact your administrator.");
+      }
+      if (uData.status === 'rejected') {
+        throw new Error("Your access request was denied. Contact admin for details.");
+      }
+      if (uData.status === 'disabled') {
+        throw new Error("Your account has been disabled by an administrator.");
+      }
+
+      // Active User Sign In
+      userProfile = uData;
+      lastActivityTime = Date.now();
+      $('authOverlay').style.display = 'none';
+      $('app').style.display = 'block';
+      applyRoleUI();
+      if (isFirstAppInit) {
+        isFirstAppInit = false;
+        bootApp();
+      } else {
+        renderAll();
+      }
+      toast('Welcome back, ' + uData.name + '!');
+      playSound('success');
+    }
+
+  } catch (err) {
+    console.error("Login error:", err);
+    if (errBox) {
+      errBox.textContent = err.message || "Invalid email or password.";
+      errBox.style.display = 'block';
+    }
+    playSound('error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Executive Sign In'; }
+  }
+}
+
+async function handleRegisterExecutive(e) {
+  e.preventDefault();
+  const name = $('regName').value.trim();
+  const email = $('regEmail').value.trim();
+  const phone = $('regPhone').value.trim();
+  const pass = $('regPassword').value;
+  const confirmPass = $('regConfirmPassword').value;
+  const errBox = $('regErr');
+  const btn = $('regSubmitBtn');
+
+  if (errBox) errBox.style.display = 'none';
+
+  if (pass !== confirmPass) {
+    if (errBox) {
+      errBox.textContent = "Passwords do not match.";
+      errBox.style.display = 'block';
+    }
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Submitting Request...'; }
+
+  try {
+    let uid = 'exec_' + Date.now();
+
+    try {
+      if (auth) {
+        const userCredential = await auth.createUserWithEmailAndPassword(email, pass);
+        if (userCredential && userCredential.user) uid = userCredential.user.uid;
+      }
+    } catch(authErr) {
+      console.log("Firebase Auth SDK note (using user node storage):", authErr.message);
+    }
+
+    const uData = {
+      email: email,
+      name: name,
+      phone: phone || '',
+      password: pass,
+      role: 'executive',
+      status: 'pending',
+      createdAt: new Date().toISOString()
+    };
+
+    await saveUserNode(uid, uData);
+
+    if (auth && auth.currentUser) {
+      try { await auth.signOut(); } catch(e) {}
+    }
+
+    showLoginView();
+
+    const successBox = $('authSuccess');
+    if (successBox) {
+      successBox.textContent = "Your request has been sent to the Admin for approval. You will be able to log in once approved.";
+      successBox.style.display = 'block';
+    }
+    playSound('success');
+
+  } catch (err) {
+    console.error("Executive Registration error:", err);
+    if (errBox) {
+      errBox.textContent = err.message || "Failed to register request.";
+      errBox.style.display = 'block';
+    }
+    playSound('error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Submit Access Request'; }
+  }
+}
+
+async function showForgotPassword() {
+  const email = prompt("Enter your email address to receive a password reset link:");
+  if (email && email.trim()) {
+    try {
+      if (auth) await auth.sendPasswordResetEmail(email.trim());
+      alert("Password reset request recorded for " + email.trim());
+    } catch (err) {
+      alert("Password reset note: " + err.message);
+    }
+  }
+}
+
+function doSignOut() {
+  if (confirm("Are you sure you want to log out?")) {
+    if (auth && auth.currentUser) {
+      try { auth.signOut(); } catch(e) {}
+    }
+    currentUser = null;
+    userProfile = null;
+    $('app').style.display = 'none';
+    showLoginView();
+    toast("Logged out");
+  }
+}
+
+// Inactivity Auto-Logout Tracking (8 hours)
+function resetInactivityTimer() {
+  lastActivityTime = Date.now();
+}
+
+['mousemove', 'keydown', 'click', 'touchstart'].forEach(evt => {
+  window.addEventListener(evt, resetInactivityTimer, { passive: true });
+});
+
+setInterval(() => {
+  if ((currentUser || userProfile) && (Date.now() - lastActivityTime > EIGHT_HOURS_MS)) {
+    if (auth && auth.currentUser) {
+      try { auth.signOut(); } catch(e) {}
+    }
+    currentUser = null;
+    userProfile = null;
+    $('app').style.display = 'none';
+    showLoginView();
+    alert("Session expired due to 8 hours of inactivity. Please log in again.");
+  }
+}, 60000);
+
+// Role UI Application
+function applyRoleUI() {
+  if (!userProfile) return;
+
+  const nameRoleEl = $('userNameRole');
+  const roleTagEl = $('userRoleTag');
+  const avatarEl = $('userAvatar');
+
+  if (nameRoleEl) {
+    nameRoleEl.innerHTML = `Welcome, <strong>${escapeHtml(userProfile.name)}</strong> `;
+  }
+
+  if (roleTagEl) {
+    roleTagEl.textContent = userProfile.role.toUpperCase();
+    roleTagEl.className = 'role-badge ' + (isAdmin() ? 'role-admin' : 'role-executive');
+  }
+
+  if (avatarEl) {
+    avatarEl.textContent = (userProfile.name || 'U').substring(0, 2).toUpperCase();
+  }
+
+  document.querySelectorAll('.admin-only').forEach(el => {
+    el.style.display = isAdmin() ? '' : 'none';
+  });
+
+  document.querySelectorAll('.admin-only-field').forEach(el => {
+    el.style.display = isAdmin() ? '' : 'none';
+  });
+}
+
+// Check Pending Approvals for Admin Notification
+async function checkPendingApprovalsNotification() {
+  if (!isAdmin()) return;
+  try {
+    const users = await getUsersData();
+    if (!users) return;
+    
+    let pendingCount = 0;
+    Object.values(users).forEach(u => {
+      if (u.status === 'pending') pendingCount++;
+    });
+
+    const badge = $('pendingBadge');
+    if (badge) {
+      if (pendingCount > 0) {
+        badge.textContent = pendingCount;
+        badge.style.display = 'inline-block';
+        toast(`⚠️ ${pendingCount} executive(s) awaiting approval!`);
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+  } catch (e) {}
+}
+
+// User Directory & Approvals in Admin Settings
+async function renderUserDirectory() {
+  if (!isAdmin()) return;
+  const tbody = $('userTblBody');
+  if (!tbody) return;
+
+  try {
+    const users = await getUsersData();
+    if (!users || !Object.keys(users).length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No registered users found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = '';
+    let pendingCount = 0;
+
+    Object.entries(users).forEach(([uid, u]) => {
+      if (u.status === 'pending') pendingCount++;
+      const tr = el('tr');
+      const dateStr = u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '-';
+      const isSelf = currentUser && currentUser.uid === uid;
+
+      let actionsHtml = '';
+      if (isSelf) {
+        actionsHtml = '<span style="font-size:.75rem;color:var(--muted)">Current User</span>';
+      } else if (u.status === 'pending') {
+        actionsHtml = `
+          <button class="btn btn-grn" style="padding:4px 8px;font-size:.7rem" onclick="updateUserStatus('${uid}', 'active')">Approve</button>
+          <button class="btn btn-red" style="padding:4px 8px;font-size:.7rem" onclick="updateUserStatus('${uid}', 'rejected')">Reject</button>
+        `;
+      } else {
+        const isCurrentActive = u.status === 'active';
+        actionsHtml = `
+          <button class="btn btn-sec" style="padding:4px 8px;font-size:.7rem" onclick="updateUserStatus('${uid}', '${isCurrentActive ? 'disabled' : 'active'}')">${isCurrentActive ? 'Disable' : 'Enable'}</button>
+          <button class="btn btn-amber" style="padding:4px 8px;font-size:.7rem" onclick="adminResetPassword('${u.email}')">Reset Pass</button>
+        `;
+      }
+
+      tr.innerHTML = `
+        <td><strong>${escapeHtml(u.name || 'User')}</strong>${u.phone ? `<br><small style="color:var(--muted)">${escapeHtml(u.phone)}</small>` : ''}</td>
+        <td>${escapeHtml(u.email || '-')}</td>
+        <td><span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-executive'}">${u.role}</span></td>
+        <td><span class="status-pill status-${u.status || 'pending'}">${u.status || 'pending'}</span></td>
+        <td>${dateStr}</td>
+        <td style="display:flex;gap:6px">${actionsHtml}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    const badge = $('pendingBadge');
+    if (badge) {
+      if (pendingCount > 0) {
+        badge.textContent = pendingCount;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+
+  } catch (err) {
+    console.error("User directory load error:", err);
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--red)">Failed to load directory.</td></tr>';
+  }
+}
+
+async function updateUserStatus(uid, newStatus) {
+  if (!isAdmin()) return;
+  try {
+    const users = await getUsersData();
+    if (users[uid]) {
+      users[uid].status = newStatus;
+      await saveUserNode(uid, users[uid]);
+      toast(`User status updated to ${newStatus}`);
+      renderUserDirectory();
+    }
+  } catch (err) {
+    alert("Error updating user status: " + err.message);
+  }
+}
+
+async function adminResetPassword(email) {
+  if (!isAdmin()) return;
+  if (confirm(`Send password reset link to ${email}?`)) {
+    try {
+      await auth.sendPasswordResetEmail(email);
+      toast(`Password reset email sent to ${email}`);
+    } catch (err) {
+      alert("Error sending reset email: " + err.message);
+    }
+  }
+}
+
+// ============================================================
+//  REALTIME DATABASE DATA SYNC
 // ============================================================
 async function saveToCloud() {
-  if (syncInProgress) return;
+  if (syncInProgress || !currentUser) return;
   syncInProgress = true;
   updateSyncStatus('syncing', 'Saving...');
-  
   try {
-    const data = {
+    const updatedAt = new Date().toISOString();
+    const payload = {
       data: S.data,
       reg: S.reg,
       set: S.set,
       repNum: S.repNum,
       bayOrder: S.bayOrder,
-      updatedAt: new Date().toISOString()
+      updatedAt: updatedAt
     };
     
-    // Check if record exists
-    const checkResponse = await fetch(`${SUPABASE_URL}/rest/v1/app_data?key=eq.vbt_data&select=key`, {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`
-      }
-    });
-    
-    const exists = await checkResponse.json();
-    
-    if (exists && exists.length > 0) {
-      // Update existing record
-      await fetch(`${SUPABASE_URL}/rest/v1/app_data?key=eq.vbt_data`, {
-        method: 'PATCH',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify({ 
-          value: data,
-          updated_at: new Date().toISOString()
-        })
-      });
-    } else {
-      // Insert new record
-      await fetch(`${SUPABASE_URL}/rest/v1/app_data`, {
-        method: 'POST',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ 
-          key: 'vbt_data', 
-          value: data,
-          updated_at: new Date().toISOString()
-        })
-      });
-    }
-    
-    updateSyncStatus('online', 'Synced');
+    // Save locally as fallback
+    try { localStorage.setItem(KEY, JSON.stringify(payload)); } catch(e) {}
+
+    await db.ref('vbt_data').set(payload);
+    S.updatedAt = updatedAt;
+    updateSyncStatus('online', 'Synced ✓');
     return true;
   } catch(e) {
-    console.error('Cloud save error:', e);
+    console.error('Save error:', e);
     updateSyncStatus('offline', 'Save failed');
     return false;
   } finally {
@@ -786,96 +1634,42 @@ async function saveToCloud() {
   }
 }
 
-async function loadFromCloud() {
-  updateSyncStatus('syncing', 'Loading...');
-  
-  try {
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/app_data?key=eq.vbt_data&select=value`, {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`
+function startRealtimeSync() {
+  if (!currentUser) return;
+  db.ref('vbt_data').on('value', (snapshot) => {
+    if (editId !== null || syncInProgress) return;
+    const cloudData = snapshot.val();
+    if (cloudData && cloudData.data) {
+      if (cloudData.updatedAt !== S.updatedAt) {
+        S.data = cloudData.data || {};
+        S.reg = cloudData.reg || {};
+        S.set = Object.assign({}, DEF, cloudData.set || {});
+        S.repNum = cloudData.repNum || 1;
+        S.bayOrder = cloudData.bayOrder || [];
+        S.updatedAt = cloudData.updatedAt || '';
+        applySet();
+        renderAll();
+        updateSyncStatus('online', 'Synced ✓');
       }
-    });
-    
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
     }
-    
-    const result = await response.json();
-    
-    if (result && result.length > 0 && result[0].value) {
-      const cloudData = result[0].value;
-      S.data = cloudData.data || {};
-      S.reg = cloudData.reg || {};
-      S.set = Object.assign({}, DEF, cloudData.set || {});
-      S.repNum = cloudData.repNum || 1;
-      S.bayOrder = cloudData.bayOrder || [];
-      updateSyncStatus('online', 'Loaded from cloud');
-      return true;
-    }
-  } catch(e) {
-    console.log('Cloud load error:', e);
-    updateSyncStatus('offline', 'Cloud unavailable');
-  }
-  return false;
+  });
 }
 
-async function syncNow() {
-  await saveToCloud();
-  toast('Synced to cloud!');
+function syncNow() {
+  saveToCloud();
+  toast('Synced to Cloud!');
 }
 
-// ============================================================
-//  OVERRIDE SAVE/LOAD FUNCTIONS
-// ============================================================
 function save() {
-  const dataToSave = {
-    data: S.data,
-    reg: S.reg,
-    set: S.set,
-    repNum: S.repNum,
-    bayOrder: S.bayOrder
-  };
-  
-  // Save to localStorage
-  try {
-    localStorage.setItem(KEY, JSON.stringify(dataToSave));
-  } catch(e) {}
-  
-  // Save to cloud (async, don't wait)
   saveToCloud();
 }
 
-function load() {
-  // Try cloud first
-  loadFromCloud().then(loaded => {
-    if (loaded) {
-      applySet();
-      renderAll();
-    }
-  });
-  
-  // Also load from localStorage as fallback
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const p = JSON.parse(raw);
-      // Only use localStorage if cloud data doesn't exist
-      if (Object.keys(S.data).length === 0) {
-        S.data = p.data || {};
-        S.reg = p.reg || {};
-        S.set = Object.assign({}, DEF, p.set || {});
-        S.repNum = p.repNum || 1;
-        S.bayOrder = p.bayOrder || [];
-      }
-    }
-  } catch(e) {
-    console.log('load error', e);
-  }
+function autoSave() {
+  save();
 }
 
 // ============================================================
-//  APPLICATION FUNCTIONS
+//  APPLICATION CORE LOGIC
 // ============================================================
 function getDay(d) {
   if (!S.data[d]) {
@@ -900,12 +1694,39 @@ function getDay(d) {
   return S.data[d];
 }
 
-function blankBay() {
-  return { vehicle:'', jc:'', cust:'', phone:'', gateIn:'', inTime:'', outTime:'', mech:'', inDate:'', note:'', status:'idle', upd:'', priority:'medium', parts:0, labor:0, linked:false, msgs:[] };
+function archiveSameDayHistory(date, bayId) {
+  const d = getDay(date);
+  const current = d[bayId];
+  if (!current || !current.vehicle) return;
+
+  if (!current.sameDayHistory) current.sameDayHistory = [];
+
+  const historyEntry = {
+    vehicle: current.vehicle || '',
+    jc: current.jc || '',
+    cust: current.cust || '',
+    phone: current.phone || '',
+    status: current.status || 'done',
+    priority: current.priority || 'medium',
+    mech: current.mech || '',
+    gateIn: current.gateIn || '',
+    rot: current.rot || 0,
+    outTime: current.outTime || new Date().toTimeString().slice(0, 5),
+    parts: current.parts || 0,
+    labor: current.labor || 0,
+    note: current.note || '',
+    inDate: current.inDate || date,
+    clearedAt: new Date().toISOString()
+  };
+
+  current.sameDayHistory.push(historyEntry);
 }
 
-function init() {
-  load();
+function blankBay() {
+  return { vehicle:'', jc:'', cust:'', phone:'', gateIn:'', rot:0, inTime:'', outTime:'', mech:'', inDate:'', note:'', status:'idle', upd:'', priority:'medium', parts:0, labor:0, linked:false, msgs:[], modifiedBy:'', modifiedAt:'', sameDayHistory:[] };
+}
+
+function bootApp() {
   $('datePick').value = S.date;
   $('datePick').addEventListener('change', function(e) { S.date = e.target.value; renderAll(); });
   $('searchInp').addEventListener('input', renderDash);
@@ -919,12 +1740,12 @@ function init() {
   document.addEventListener('click', function(e) { if (!e.target.closest('.fg')) $('acList').classList.remove('on'); });
   $('modal').addEventListener('click', function(e) { if (e.target.id === 'modal') closeMod(); });
   document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeMod(); });
+
   if (S.set.theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
   updateThemeIcon();
   applySet();
   renderAll();
-  autoSave();
-  setInterval(autoSave, 300000);
+  startRealtimeSync();
   setupAutoBackup();
   checkOverdue();
   setInterval(checkOverdue, 60000);
@@ -932,7 +1753,7 @@ function init() {
 
 function setupAutoBackup() {
   if (backupTimer) clearInterval(backupTimer);
-  if (S.set.backupInterval > 0) {
+  if (S.set.backupInterval > 0 && isAdmin()) {
     backupTimer = setInterval(function() {
       if (Object.keys(S.data).length > 0) autoBackupFile();
     }, S.set.backupInterval * 60000);
@@ -956,23 +1777,26 @@ function toggleTheme() {
 function applySet() {
   $('coName').textContent = S.set.coName;
   $('coSub').textContent = S.set.coSub;
-  $('setCoName').value = S.set.coName;
-  $('setCoSub').value = S.set.coSub;
-  $('setOverdue').value = S.set.overdueDays;
-  $('setBays').value = S.set.bays;
-  $('setMech').value = S.set.defMech || '';
-  $('setPrefix').value = S.set.prefix;
-  $('setSound').checked = S.set.sound !== false;
-  $('setBackup').value = S.set.backupInterval || 0;
+  if ($('setCoName')) $('setCoName').value = S.set.coName;
+  if ($('setCoSub')) $('setCoSub').value = S.set.coSub;
+  if ($('setOverdue')) $('setOverdue').value = S.set.overdueDays;
+  if ($('setBays')) $('setBays').value = S.set.bays;
+  if ($('setMech')) $('setMech').value = S.set.defMech || '';
+  if ($('setPrefix')) $('setPrefix').value = S.set.prefix;
+  if ($('setSound')) $('setSound').checked = S.set.sound !== false;
+  if ($('setBackup')) $('setBackup').value = S.set.backupInterval || 0;
   if (S.set.logo) {
     $('logoBox').innerHTML = '<img src="' + S.set.logo + '">';
-    $('logoImg').src = S.set.logo;
-    $('logoImg').style.display = 'block';
-    $('logoPlc').style.display = 'none';
+    if ($('logoImg')) {
+      $('logoImg').src = S.set.logo;
+      $('logoImg').style.display = 'block';
+    }
+    if ($('logoPlc')) $('logoPlc').style.display = 'none';
   }
 }
 
 function saveSet() {
+  if (!isAdmin()) return;
   S.set.coName = $('setCoName').value || DEF.coName;
   S.set.coSub = $('setCoSub').value || DEF.coSub;
   S.set.overdueDays = parseInt($('setOverdue').value) || 3;
@@ -987,6 +1811,7 @@ function saveSet() {
 }
 
 function applyBays() {
+  if (!isAdmin()) return;
   const newBays = Math.min(50, Math.max(1, parseInt($('setBays').value) || 20));
   const oldBays = S.set.bays;
   if (newBays === oldBays) { toast('Bay count unchanged'); return; }
@@ -1020,6 +1845,7 @@ function applyBays() {
 }
 
 function upLogo(inp) {
+  if (!isAdmin()) return;
   const f = inp.files[0];
   if (!f) return;
   const r = new FileReader();
@@ -1033,6 +1859,7 @@ function upLogo(inp) {
 }
 
 function clearAll() {
+  if (!isAdmin()) return;
   if (!confirm('Delete ALL data forever?')) return;
   S.data = {}; S.reg = {}; S.repNum = 1; S.bayOrder = [];
   save();
@@ -1041,6 +1868,7 @@ function clearAll() {
 }
 
 function autoBackupFile() {
+  if (!isAdmin()) return;
   const data = JSON.stringify({ data: S.data, reg: S.reg, set: S.set, repNum: S.repNum, bayOrder: S.bayOrder }, null, 2);
   const blob = new Blob([data], { type: 'application/json' });
   const a = document.createElement('a');
@@ -1056,7 +1884,7 @@ function checkOverdue() {
   const names = [];
   for (let i = 1; i <= S.set.bays; i++) {
     const b = d[i] || blankBay();
-    if (b.vehicle && b.status !== 'done') {
+    if (b && b.vehicle && b.status !== 'done') {
       const days = b.inDate ? daysBetween(b.inDate, S.date) : 0;
       if (days > S.set.overdueDays) { overCount++; names.push(b.vehicle); }
     }
@@ -1067,11 +1895,15 @@ function checkOverdue() {
 }
 
 function renderAll() {
+  applyRoleUI();
   renderStats();
   renderDash();
   renderCal();
   renderHist();
-  renderCharts();
+  if (isAdmin()) {
+    renderCharts();
+    renderUserDirectory();
+  }
   renderMechFilter();
 }
 
@@ -1080,12 +1912,12 @@ function renderStats() {
   let idle = 0, work = 0, done = 0, over = 0, tot = 0, rev = 0;
   for (let i = 1; i <= S.set.bays; i++) {
     const b = d[i] || blankBay();
-    if (b.vehicle) tot++;
-    if (b.status === 'idle') idle++;
-    else if (b.status === 'work') work++;
-    else if (b.status === 'done') done++;
-    else if (b.status === 'overdue') over++;
-    rev += (parseFloat(b.parts) || 0) + (parseFloat(b.labor) || 0);
+    if (b && b.vehicle) tot++;
+    if (b && b.status === 'idle') idle++;
+    else if (b && b.status === 'work') work++;
+    else if (b && b.status === 'done') done++;
+    else if (b && b.status === 'overdue') over++;
+    rev += (parseFloat(b?.parts) || 0) + (parseFloat(b?.labor) || 0);
   }
   const box = $('statsBox');
   box.innerHTML = '';
@@ -1099,15 +1931,19 @@ function renderStats() {
   mk('done', done, 'Complete');
   mk('overdue', over, 'Overdue');
   mk('total', tot, 'Total');
-  mk('revenue', '$' + rev.toFixed(0), 'Revenue');
+  if (isAdmin()) {
+    mk('revenue', '$' + rev.toFixed(0), 'Revenue');
+  }
 }
 
 function renderMechFilter() {
   const sel = $('filterMech');
   const current = sel.value;
   const mechs = new Set();
-  Object.values(S.data).forEach(function(day) {
-    Object.values(day).forEach(function(b) { if (b.mech) mechs.add(b.mech); });
+  Object.values(S.data || {}).forEach(function(day) {
+    if (day) {
+      Object.values(day).forEach(function(b) { if (b && b.mech) mechs.add(b.mech); });
+    }
   });
   sel.innerHTML = '<option value="">All Mechanics</option>';
   Array.from(mechs).sort().forEach(function(m) {
@@ -1131,37 +1967,44 @@ function renderDash() {
   for (let i = 1; i <= S.set.bays; i++) if (!order.includes(i)) needed.push(i);
   order = order.concat(needed);
   if (order.length > S.set.bays) order = order.slice(0, S.set.bays);
+
   order.forEach(function(i) {
     const b = d[i] || blankBay();
     if (term && !b.vehicle.toLowerCase().includes(term) && !b.cust.toLowerCase().includes(term) && !b.jc.toLowerCase().includes(term) && !String(i).includes(term)) return;
     if (fStatus && b.status !== fStatus) return;
     if (fMech && b.mech !== fMech) return;
     if (fPriority && b.priority !== fPriority) return;
+
     const days = b.inDate ? daysBetween(b.inDate, S.date) : 0;
     const isOver = b.vehicle && b.status !== 'done' && days > S.set.overdueDays;
     const st = isOver ? 'overdue' : (b.status || 'idle');
+
     const c = el('div', 'bay ' + st);
-    c.draggable = true;
-    c.dataset.bay = i;
-    c.addEventListener('dragstart', function(e) {
-      c.classList.add('dragging');
-      e.dataTransfer.setData('text/plain', i);
-      e.dataTransfer.effectAllowed = 'move';
-    });
-    c.addEventListener('dragend', function() { c.classList.remove('dragging'); });
-    c.addEventListener('dragover', function(e) { e.preventDefault(); c.classList.add('drag-over'); });
-    c.addEventListener('dragleave', function() { c.classList.remove('drag-over'); });
-    c.addEventListener('drop', function(e) {
-      e.preventDefault();
-      c.classList.remove('drag-over');
-      const from = parseInt(e.dataTransfer.getData('text/plain'));
-      const to = parseInt(c.dataset.bay);
-      if (from !== to) swapBays(from, to);
-    });
+    if (isAdmin()) {
+      c.draggable = true;
+      c.dataset.bay = i;
+      c.addEventListener('dragstart', function(e) {
+        c.classList.add('dragging');
+        e.dataTransfer.setData('text/plain', i);
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      c.addEventListener('dragend', function() { c.classList.remove('dragging'); });
+      c.addEventListener('dragover', function(e) { e.preventDefault(); c.classList.add('drag-over'); });
+      c.addEventListener('dragleave', function() { c.classList.remove('drag-over'); });
+      c.addEventListener('drop', function(e) {
+        e.preventDefault();
+        c.classList.remove('drag-over');
+        const from = parseInt(e.dataTransfer.getData('text/plain'));
+        const to = parseInt(c.dataset.bay);
+        if (from !== to) swapBays(from, to);
+      });
+    }
+
     c.onclick = function(e) {
       if (e.target.closest('.q-btn')) return;
       openMod(i);
     };
+
     const v = b.vehicle || '<span class="empty">Empty Bay</span>';
     const daysHtml = (b.vehicle && b.status !== 'done' && days > 0) ? '<span class="bay-days">' + days + 'd</span>' : '';
     let priHtml = '';
@@ -1170,15 +2013,26 @@ function renderDash() {
       const plmap = { high: 'H', medium: 'M', low: 'L' };
       priHtml = '<div class="pri-badge ' + (pmap[b.priority] || '') + '"></div><div class="pri-label">' + (plmap[b.priority] || '') + '</div>';
     }
-    let qbtns = '';
-    if (b.vehicle) {
-      qbtns = '<div class="bay-actions">' +
-        '<button class="q-btn cycle" onclick="cycleStatus(' + i + ')" title="Cycle status">&#8635;</button>' +
-        '<button class="q-btn close" onclick="closeBay(' + i + ')" title="Close job">&#10003;</button>' +
-        '<button class="q-btn msg" onclick="quickMsg(' + i + ')" title="Quick message">&#128172;</button>' +
-        '</div>';
-    }
+
+    const isDoneOrEmpty = (!b.vehicle || b.status === 'done');
+    const addBtnHtml = isDoneOrEmpty
+      ? '<button class="q-btn add-btn" onclick="quickAdd(' + i + ')" title="Add New Vehicle">&#10010; Add</button>'
+      : '';
+
+    const qbtns = '<div class="bay-actions" style="' + (!b.vehicle ? 'opacity:1' : '') + '">' +
+      addBtnHtml +
+      (b.vehicle ? '<button class="q-btn cycle" onclick="cycleStatus(' + i + ')" title="Cycle status">&#8635;</button>' : '') +
+      (b.vehicle ? '<button class="q-btn close" onclick="closeBay(' + i + ')" title="Close job">&#10003;</button>' : '') +
+      (b.vehicle ? '<button class="q-btn msg" onclick="quickMsg(' + i + ')" title="Quick message">&#128172;</button>' : '') +
+      '</div>';
+
     const cost = (parseFloat(b.parts) || 0) + (parseFloat(b.labor) || 0);
+    const costHtml = (cost > 0 && isAdmin()) ? '<div class="bay-cost">$' + cost.toFixed(2) + '</div>' : '';
+    const auditHtml = (b.modifiedBy) ? `<div class="bay-audit">Mod: ${escapeHtml(b.modifiedBy)}</div>` : '';
+
+    const delayInfo = getTATDelay(b.gateIn, b.rot, b.inDate, b.status, b.outTime, b.inTime);
+    const delayHtml = (delayInfo && b.vehicle && b.status !== 'done') ? '<div style="font-size:.72rem;color:var(--red);font-weight:800;margin-top:2px;background:rgba(239,68,68,.12);padding:2px 6px;border-radius:4px;display:inline-block">⚠️ Delayed +' + delayInfo.text + '</div>' : '';
+
     c.innerHTML = priHtml + qbtns +
       '<div class="bay-head">Bay #' + String(i).padStart(2, '0') + daysHtml + '</div>' +
       (b.linked ? '<div class="bay-linked">&#128279; Linked</div>' : '') +
@@ -1189,14 +2043,17 @@ function renderDash() {
       '<span class="bay-tag tag-' + st + '">' + st + '</span>' +
       (b.mech ? '<div class="bay-mech">' + b.mech + '</div>' : '') +
       (b.inTime || b.outTime ? '<div class="bay-time">' + (b.inTime || '--') + ' to ' + (b.outTime || '--') + '</div>' : '') +
-      (b.gateIn ? '<div class="bay-time" style="color:var(--accent);font-weight:600">Gate In: ' + b.gateIn + ' &middot; TAT: ' + calcTAT(b.gateIn) + '</div>' : '') +
-      (cost > 0 ? '<div class="bay-cost">$' + cost.toFixed(2) + '</div>' : '') +
-      (b.note ? '<div class="bay-note">' + b.note.substring(0, 40) + (b.note.length > 40 ? '...' : '') + '</div>' : '');
+      (b.gateIn ? '<div class="bay-time" style="color:var(--accent);font-weight:600">Gate In: ' + b.gateIn + (b.rot ? ' &middot; ROT: ' + b.rot + 'h' : '') + ' &middot; TAT: ' + calcTAT(b.gateIn, b.rot) + '</div>' : '') +
+      delayHtml +
+      costHtml +
+      (b.note ? '<div class="bay-note">' + b.note.substring(0, 40) + (b.note.length > 40 ? '...' : '') + '</div>' : '') +
+      auditHtml;
     g.appendChild(c);
   });
 }
 
 function swapBays(from, to) {
+  if (!isAdmin()) return;
   const idx = S.bayOrder.indexOf(from);
   const idx2 = S.bayOrder.indexOf(to);
   if (idx >= 0 && idx2 >= 0) {
@@ -1225,6 +2082,13 @@ function cycleStatus(bayId) {
   b.status = cycle[b.status] || 'idle';
   b.upd = new Date().toISOString();
   if (b.status === 'done') b.outTime = b.outTime || new Date().toTimeString().slice(0,5);
+
+  // Silent Executive Audit Log
+  if (userProfile) {
+    b.modifiedBy = userProfile.name;
+    b.modifiedAt = new Date().toISOString();
+  }
+
   save();
   renderAll();
   playSound('click');
@@ -1238,6 +2102,13 @@ function closeBay(bayId) {
   b.status = 'done';
   b.outTime = new Date().toTimeString().slice(0,5);
   b.upd = new Date().toISOString();
+
+  // Silent Executive Audit Log
+  if (userProfile) {
+    b.modifiedBy = userProfile.name;
+    b.modifiedAt = new Date().toISOString();
+  }
+
   save();
   renderAll();
   playSound('success');
@@ -1252,26 +2123,47 @@ function quickMsg(bayId) {
 function openMod(id) {
   editId = id;
   const d = getDay(S.date), b = d[id] || blankBay();
+
   $('modTitle').textContent = 'Bay #' + String(id).padStart(2, '0');
   $('mVeh').value = b.vehicle || '';
   $('mJC').value = b.jc || '';
   $('mCust').value = b.cust || '';
   $('mPhone').value = b.phone || '';
   $('mGateIn').value = b.gateIn || '';
-  $('mTAT').value = calcTAT(b.gateIn || '');
+  $('mROT').value = b.rot || '';
+  $('mTAT').value = calcTAT(b.gateIn || '', b.rot || 0);
   $('mIn').value = b.inTime || nowHM();
   $('mOut').value = b.outTime || '';
   $('mMech').value = b.mech || S.set.defMech || '';
   $('mInDate').value = b.inDate || S.date;
   $('mNote').value = b.note || '';
-  $('mParts').value = b.parts || '';
-  $('mLabor').value = b.labor || '';
+  $('mParts').value = isAdmin() ? (b.parts || '') : '';
+  $('mLabor').value = isAdmin() ? (b.labor || '') : '';
   $('mLink').checked = b.linked || false;
+
+  // Check TAT Delay
+  const delay = getTATDelay(b.gateIn, b.rot, b.inDate, b.status, b.outTime, b.inTime);
+  const alertBox = $('tatDelayAlert');
+  const alertTxt = $('tatDelayText');
+  if (alertBox && alertTxt) {
+    if (delay && b.status !== 'done') {
+      alertTxt.textContent = `TAT OVERDUE: Delayed by ${delay.text}!`;
+      alertBox.style.display = 'flex';
+    } else if (delay && b.status === 'done') {
+      alertTxt.textContent = `Completed Late: Exceeded TAT by ${delay.text}.`;
+      alertBox.style.display = 'flex';
+    } else {
+      alertBox.style.display = 'none';
+    }
+  }
+
   const rp = document.querySelector('input[name="mPri"][value="' + (b.priority || 'medium') + '"]');
   if (rp) rp.checked = true;
   const rs = document.querySelector('input[name="mSt"][value="' + (b.status || 'idle') + '"]');
   if (rs) rs.checked = true;
-  $('btnCloseNew').style.display = (b.vehicle && b.status !== 'done') ? 'inline-flex' : 'none';
+
+  $('btnCloseNew').style.display = b.vehicle ? 'inline-flex' : 'none';
+  
   renderMsgs(b.msgs || []);
   $('modal').classList.add('show');
   $('acList').classList.remove('on');
@@ -1292,7 +2184,8 @@ function renderMsgs(msgs) {
   }
   msgs.forEach(function(m) {
     const d = el('div', 'msg');
-    d.innerHTML = '<div class="msg-time">' + new Date(m.time).toLocaleString() + '</div>' + escapeHtml(m.text);
+    const authorStr = m.author ? `<span class="msg-author">[${escapeHtml(m.author)}]</span> ` : '';
+    d.innerHTML = '<div class="msg-time">' + new Date(m.time).toLocaleString() + '</div>' + authorStr + escapeHtml(m.text);
     box.appendChild(d);
   });
   box.scrollTop = box.scrollHeight;
@@ -1312,7 +2205,19 @@ function addMsg() {
   const d = getDay(S.date);
   const b = d[editId];
   if (!b.msgs) b.msgs = [];
-  b.msgs.push({ time: new Date().toISOString(), text: text });
+  
+  b.msgs.push({
+    time: new Date().toISOString(),
+    text: text,
+    author: userProfile ? userProfile.name : 'User'
+  });
+
+  // Silent Audit
+  if (userProfile) {
+    b.modifiedBy = userProfile.name;
+    b.modifiedAt = new Date().toISOString();
+  }
+
   inp.value = '';
   renderMsgs(b.msgs);
   save();
@@ -1332,12 +2237,14 @@ function saveBay() {
   const d = getDay(S.date);
   const old = d[editId] || blankBay();
   const msgs = old.msgs || [];
+  
   d[editId] = {
     vehicle: vehVal,
     jc: jcVal,
     cust: $('mCust').value.trim(),
     phone: $('mPhone').value.trim(),
     gateIn: $('mGateIn').value,
+    rot: parseFloat($('mROT').value) || 0,
     inTime: $('mIn').value,
     outTime: $('mOut').value,
     mech: $('mMech').value.trim(),
@@ -1345,12 +2252,16 @@ function saveBay() {
     note: $('mNote').value.trim(),
     status: document.querySelector('input[name="mSt"]:checked') ? document.querySelector('input[name="mSt"]:checked').value : 'idle',
     priority: document.querySelector('input[name="mPri"]:checked') ? document.querySelector('input[name="mPri"]:checked').value : 'medium',
-    parts: parseFloat($('mParts').value) || 0,
-    labor: parseFloat($('mLabor').value) || 0,
+    parts: isAdmin() ? (parseFloat($('mParts').value) || 0) : (old.parts || 0),
+    labor: isAdmin() ? (parseFloat($('mLabor').value) || 0) : (old.labor || 0),
     linked: $('mLink').checked,
     msgs: msgs,
-    upd: new Date().toISOString()
+    upd: new Date().toISOString(),
+    sameDayHistory: old.sameDayHistory || [],
+    modifiedBy: userProfile ? userProfile.name : '',
+    modifiedAt: new Date().toISOString()
   };
+
   const v = d[editId].vehicle;
   if (v) {
     const k = v + (d[editId].cust ? ' (' + d[editId].cust + ')' : '');
@@ -1363,6 +2274,7 @@ function saveBay() {
       priority: d[editId].priority, parts: d[editId].parts, labor: d[editId].labor
     });
   }
+
   save();
   renderAll();
   closeMod();
@@ -1375,8 +2287,14 @@ function closeAndNew() {
   const b = d[editId];
   if (!b || !b.vehicle) return;
   b.status = 'done';
-  b.outTime = new Date().toTimeString().slice(0,5);
+  if (!b.outTime) b.outTime = new Date().toTimeString().slice(0,5);
   b.upd = new Date().toISOString();
+  
+  if (userProfile) {
+    b.modifiedBy = userProfile.name;
+    b.modifiedAt = new Date().toISOString();
+  }
+
   const v = b.vehicle;
   if (v) {
     const k = v + (b.cust ? ' (' + b.cust + ')' : '');
@@ -1389,21 +2307,50 @@ function closeAndNew() {
       priority: b.priority, parts: b.parts, labor: b.labor
     });
   }
+
+  archiveSameDayHistory(S.date, editId);
+  const preservedHistory = b.sameDayHistory || [];
+
   d[editId] = blankBay();
+  d[editId].sameDayHistory = preservedHistory;
+
   save();
   renderAll();
   closeMod();
-  toast('Job closed. Bay ready for new vehicle!');
+  toast('Job closed and archived to same-day history!');
   playSound('success');
 }
 
 function clearBay() {
-  if (!editId) return;
-  getDay(S.date)[editId] = blankBay();
+  if (!editId || !isAdmin()) return;
+  const d = getDay(S.date);
+  const b = d[editId];
+  if (b && b.vehicle) {
+    archiveSameDayHistory(S.date, editId);
+    const preservedHistory = b.sameDayHistory || [];
+    d[editId] = blankBay();
+    d[editId].sameDayHistory = preservedHistory;
+  } else {
+    d[editId] = blankBay();
+  }
   save();
   renderAll();
   closeMod();
   toast('Cleared');
+}
+
+function quickAdd(bayId) {
+  const d = getDay(S.date);
+  const b = d[bayId];
+  if (b && b.vehicle && b.status === 'done') {
+    archiveSameDayHistory(S.date, bayId);
+    const preservedHistory = b.sameDayHistory || [];
+    d[bayId] = blankBay();
+    d[bayId].sameDayHistory = preservedHistory;
+    save();
+    renderAll();
+  }
+  openMod(bayId);
 }
 
 function doAC() {
@@ -1458,9 +2405,11 @@ function renderCal() {
     let w = 0, ok = 0, od = 0;
     if (day) {
       Object.values(day).forEach(function(b) {
-        if (b.status === 'work') w++;
-        else if (b.status === 'done') ok++;
-        else if (b.status === 'overdue') od++;
+        if (b) {
+          if (b.status === 'work') w++;
+          else if (b.status === 'done') ok++;
+          else if (b.status === 'overdue') od++;
+        }
       });
     }
     const c = el('div', 'cal-cell' + (ds === today ? ' today' : ''));
@@ -1490,6 +2439,7 @@ function renderHist() {
     const k = entry[0], v = entry[1];
     return !t || k.toLowerCase().includes(t) || (v.cust && v.cust.toLowerCase().includes(t));
   }).sort(function(a, b) { return new Date(b[1].last) - new Date(a[1].last); });
+  
   if (!items.length) {
     box.innerHTML = '<div class="empty"><div class="ico">&#128236;</div><div>No history yet. Track vehicles in Dashboard.</div></div>';
     return;
@@ -1499,7 +2449,9 @@ function renderHist() {
     const l = v.hist[v.hist.length - 1];
     const item = el('div', 'hist-item');
     const rev = v.hist.reduce(function(s, h) { return s + (parseFloat(h.parts)||0) + (parseFloat(h.labor)||0); }, 0);
-    item.innerHTML = '<div class="hist-hd"><div class="hist-name">' + k + '</div><div class="hist-meta">' + v.count + ' visits | $' + rev.toFixed(2) + '</div></div>' +
+    const revMeta = isAdmin() ? ' | $' + rev.toFixed(2) : '';
+    
+    item.innerHTML = '<div class="hist-hd"><div class="hist-name">' + k + '</div><div class="hist-meta">' + v.count + ' visits' + revMeta + '</div></div>' +
       '<div class="hist-info">' + (v.cust || 'N/A') + (v.phone ? ' | ' + v.phone : '') + '</div>' +
       '<div class="hist-info">Last: ' + v.last + ' | Bay #' + String(l.bay).padStart(2, '0') + ' | ' + l.status + (l.jc ? ' | ' + l.jc : '') + (l.priority ? ' | ' + l.priority : '') + '</div>' +
       '<div class="hist-chips">' + v.hist.slice(-5).map(function(h) {
@@ -1510,6 +2462,7 @@ function renderHist() {
 }
 
 function renderCharts() {
+  if (!isAdmin()) return;
   const d = getDay(S.date), c = { idle: 0, work: 0, done: 0, overdue: 0 }, bt = {};
   let totalRev = 0, mechData = {};
   for (let i = 1; i <= S.set.bays; i++) {
@@ -1526,7 +2479,7 @@ function renderCharts() {
   }
   Object.values(S.data).forEach(function(day) {
     for (let i = 1; i <= S.set.bays; i++) {
-      if (day[i] && day[i].vehicle) bt[i]++;
+      if (day && day[i] && day[i].vehicle) bt[i]++;
     }
   });
   pie('cPie', [
@@ -1542,9 +2495,13 @@ function renderCharts() {
   const y = S.cal.getFullYear(), m = String(S.cal.getMonth() + 1).padStart(2, '0');
   Object.entries(S.data).forEach(function(entry) {
     if (!entry[0].startsWith(y + '-' + m)) return;
-    Object.values(entry[1]).forEach(function(b) {
-      monthRev += (parseFloat(b.parts) || 0) + (parseFloat(b.labor) || 0);
-    });
+    if (entry[1]) {
+      Object.values(entry[1]).forEach(function(b) {
+        if (b) {
+          monthRev += (parseFloat(b.parts) || 0) + (parseFloat(b.labor) || 0);
+        }
+      });
+    }
   });
   revBox.innerHTML = '<div class="rev-box"><div class="n">$' + totalRev.toFixed(2) + '</div><div class="l">Today</div></div>' +
     '<div class="rev-box"><div class="n">$' + monthRev.toFixed(2) + '</div><div class="l">This Month</div></div>';
@@ -1559,6 +2516,159 @@ function renderCharts() {
   if (!Object.keys(mechData).length) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted)">No mechanic data</td></tr>';
   }
+
+  renderTATReport();
+}
+
+function renderTATReport() {
+  if (!isAdmin()) return;
+  const tbody = $('tatReportTblBody');
+  const kpiBox = $('tatSummaryKpi');
+  if (!tbody || !kpiBox) return;
+
+  const completedList = [];
+
+  // Gather all completed jobs from current data and registry history
+  Object.values(S.data).forEach(day => {
+    if (day) {
+      Object.values(day).forEach(b => {
+        if (b && b.vehicle && (b.status === 'done' || b.outTime)) {
+          completedList.push({
+            vehicle: b.vehicle,
+            jc: b.jc || '-',
+            cust: b.cust || '-',
+            gateIn: b.gateIn || '-',
+            rot: b.rot || 0,
+            inDate: b.inDate || S.date,
+            outTime: b.outTime || 'Done',
+            status: b.status,
+            mech: b.mech || '-'
+          });
+        }
+      });
+    }
+  });
+
+  Object.values(S.reg).forEach(r => {
+    if (r && r.hist) {
+      r.hist.forEach(h => {
+        if (h.status === 'done' || h.outTime) {
+          const exists = completedList.some(c => c.vehicle === h.vehicle && c.jc === h.jc);
+          if (!exists) {
+            completedList.push({
+              vehicle: h.vehicle || 'Vehicle',
+              jc: h.jc || '-',
+              cust: h.cust || '-',
+              gateIn: h.gateIn || '-',
+              rot: h.rot || 0,
+              inDate: h.date || S.date,
+              outTime: h.outTime || 'Done',
+              status: 'done',
+              mech: h.mech || '-'
+            });
+          }
+        }
+      });
+    }
+  });
+
+  if (!completedList.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">No completed vehicle jobs found for reporting.</td></tr>';
+    kpiBox.innerHTML = `
+      <div class="rev-box" style="background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:var(--txt);font-weight:800">0</div><div class="l">Total Completed Jobs</div></div>
+      <div class="rev-box" style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:#22c55e;font-weight:800">0 <small>(100%)</small></div><div class="l">TAT Qualified (On Time)</div></div>
+      <div class="rev-box" style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:#ef4444;font-weight:800">0</div><div class="l">NOT Qualified (Delayed)</div></div>
+      <div class="rev-box" style="background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:#f59e0b;font-weight:800">0 mins</div><div class="l">Avg Completion Delay</div></div>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = '';
+  let qualifiedCount = 0;
+  let delayedCount = 0;
+  let totalDelayMins = 0;
+
+  completedList.forEach(item => {
+    const expectedTAT = calcTAT(item.gateIn, item.rot) || '-';
+    const delayInfo = getTATDelay(item.gateIn, item.rot, item.inDate, 'done', item.outTime);
+
+    const isQualified = (!delayInfo || delayInfo.totalMins <= 0);
+
+    if (isQualified) {
+      qualifiedCount++;
+    } else {
+      delayedCount++;
+      totalDelayMins += delayInfo.totalMins;
+    }
+
+    const statusBadge = isQualified
+      ? '<span style="background:rgba(34,197,94,.18);color:#22c55e;padding:4px 8px;border-radius:6px;font-weight:700;font-size:.75rem">✓ QUALIFIED</span>'
+      : '<span style="background:rgba(239,68,68,.18);color:#ef4444;padding:4px 8px;border-radius:6px;font-weight:700;font-size:.75rem">⚠️ NOT QUALIFIED</span>';
+
+    const delayText = isQualified
+      ? '<span style="color:var(--grn);font-weight:600">On Time (0 mins)</span>'
+      : `<span style="color:var(--red);font-weight:700">Delayed +${delayInfo.text}</span>`;
+
+    const tr = el('tr');
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(item.vehicle)}</strong><br><small style="color:var(--muted)">JC: ${escapeHtml(item.jc)}</small></td>
+      <td>${escapeHtml(item.gateIn)}</td>
+      <td>${item.rot ? item.rot + 'h' : '0h'}</td>
+      <td><strong>${expectedTAT}</strong></td>
+      <td>${escapeHtml(item.outTime)}</td>
+      <td>${statusBadge}</td>
+      <td>${delayText}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const totalCompleted = completedList.length;
+  const complianceRate = ((qualifiedCount / totalCompleted) * 100).toFixed(1);
+  const avgDelayMins = delayedCount > 0 ? Math.round(totalDelayMins / delayedCount) : 0;
+  const avgDelayHrs = Math.floor(avgDelayMins / 60);
+  const avgDelayMinsRem = avgDelayMins % 60;
+  const avgDelayStr = avgDelayHrs > 0 ? `${avgDelayHrs}h ${avgDelayMinsRem}m` : `${avgDelayMinsRem} mins`;
+
+  kpiBox.innerHTML = `
+    <div class="rev-box" style="background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:var(--txt);font-weight:800">${totalCompleted}</div><div class="l">Total Completed Jobs</div></div>
+    <div class="rev-box" style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:#22c55e;font-weight:800">${qualifiedCount} <small>(${complianceRate}%)</small></div><div class="l">TAT Qualified (On Time)</div></div>
+    <div class="rev-box" style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:#ef4444;font-weight:800">${delayedCount}</div><div class="l">NOT Qualified (Delayed)</div></div>
+    <div class="rev-box" style="background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:10px;padding:12px;text-align:center"><div class="n" style="color:#f59e0b;font-weight:800">${avgDelayStr}</div><div class="l">Avg Completion Delay</div></div>
+  `;
+}
+
+function expTATReportCSV() {
+  const completedList = [];
+  Object.values(S.data).forEach(day => {
+    if (day) {
+      Object.values(day).forEach(b => {
+        if (b && b.vehicle && (b.status === 'done' || b.outTime)) {
+          completedList.push({
+            vehicle: b.vehicle, jc: b.jc || '-', cust: b.cust || '-', gateIn: b.gateIn || '-',
+            rot: b.rot || 0, inDate: b.inDate || S.date, outTime: b.outTime || 'Done', status: b.status, mech: b.mech || '-'
+          });
+        }
+      });
+    }
+  });
+
+  let csv = 'Vehicle,Job Card,Customer,Gate In,ROT Hours,Expected TAT,Actual Out,TAT Status,Delay Duration\n';
+  completedList.forEach(item => {
+    const expectedTAT = calcTAT(item.gateIn, item.rot) || '-';
+    const delayInfo = getTATDelay(item.gateIn, item.rot, item.inDate, 'done', item.outTime);
+    const isQualified = (!delayInfo || delayInfo.totalMins <= 0);
+    const qualifiedStr = isQualified ? 'QUALIFIED' : 'NOT QUALIFIED';
+    const delayStr = isQualified ? '0 mins' : delayInfo.text;
+
+    csv += `"${item.vehicle}","${item.jc}","${item.cust}","${item.gateIn}","${item.rot}","${expectedTAT}","${item.outTime}","${qualifiedStr}","${delayStr}"\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `TAT_Compliance_Report_${S.date}.csv`;
+  a.click();
+  toast('TAT Report CSV Downloaded!');
 }
 
 function pie(id, dat) {
@@ -1633,19 +2743,21 @@ function line(id) {
 }
 
 function expCSV() {
+  if (!isAdmin()) return;
   const d = getDay(S.date);
-  let csv = 'Bay,Job Card,Vehicle,Customer,Phone,Status,Priority,Days,Mechanic,Parts,Labor,Total,In Date,Gate In,TAT,In Time,Out Time,Notes\r\n';
+  let csv = 'Bay,Job Card,Vehicle,Customer,Phone,Status,Priority,Days,Mechanic,Parts,Labor,Total,In Date,Gate In,TAT,In Time,Out Time,Notes,Modified By,Modified At\r\n';
   for (let i = 1; i <= S.set.bays; i++) {
     const b = d[i] || blankBay();
     const days = b.inDate ? daysBetween(b.inDate, S.date) : 0;
     const total = (parseFloat(b.parts)||0) + (parseFloat(b.labor)||0);
-    csv += i + ',"' + b.jc + '","' + b.vehicle + '","' + b.cust + '","' + b.phone + '",' + b.status + ',' + (b.priority||'medium') + ',' + days + ',"' + b.mech + '",' + (b.parts||0) + ',' + (b.labor||0) + ',' + total.toFixed(2) + ',"' + b.inDate + '","' + (b.gateIn||'') + '","' + calcTAT(b.gateIn||'') + '","' + b.inTime + '","' + b.outTime + '","' + b.note + '"\r\n';
+    csv += i + ',"' + b.jc + '","' + b.vehicle + '","' + b.cust + '","' + b.phone + '",' + b.status + ',' + (b.priority||'medium') + ',' + days + ',"' + b.mech + '",' + (b.parts||0) + ',' + (b.labor||0) + ',' + total.toFixed(2) + ',"' + b.inDate + '","' + (b.gateIn||'') + '","' + calcTAT(b.gateIn||'') + '","' + b.inTime + '","' + b.outTime + '","' + b.note + '","' + (b.modifiedBy||'') + '","' + (b.modifiedAt||'') + '"\r\n';
   }
   dl(csv, 'report_' + S.date + '.csv', 'text/csv');
   toast('CSV exported');
 }
 
 function expMonthCSV() {
+  if (!isAdmin()) return;
   const y = S.cal.getFullYear(), m = String(S.cal.getMonth() + 1).padStart(2, '0');
   let csv = 'Date,Bay,Job Card,Vehicle,Customer,Phone,Status,Priority,Mechanic,Parts,Labor,Total,In Date,Gate In,TAT,In Time,Out Time,Notes\r\n';
   Object.entries(S.data).forEach(function(entry) {
@@ -1665,11 +2777,13 @@ function expMonthCSV() {
 }
 
 function expJSON() {
+  if (!isAdmin()) return;
   dl(JSON.stringify({ data: S.data, reg: S.reg, set: S.set, repNum: S.repNum, bayOrder: S.bayOrder }, null, 2), 'backup_' + S.date + '.json', 'application/json');
   toast('Backup saved');
 }
 
 function impJSON(inp) {
+  if (!isAdmin()) return;
   const f = inp.files[0];
   if (!f) return;
   const r = new FileReader();
@@ -1692,6 +2806,7 @@ function dl(content, name, type) {
 }
 
 function doPrint() {
+  if (!isAdmin()) return;
   const d = getDay(S.date), num = S.set.prefix + String(S.repNum).padStart(4, '0');
   S.repNum++; save();
   $('pRepNum').textContent = num;
@@ -1711,13 +2826,67 @@ function doPrint() {
     const days = b.inDate ? daysBetween(b.inDate, S.date) : 0;
     const rev = (parseFloat(b.parts)||0) + (parseFloat(b.labor)||0);
     totalRev += rev;
+
+    const delayInfo = getTATDelay(b.gateIn, b.rot, b.inDate, b.status, b.outTime, b.inTime);
+    const delayCell = (delayInfo && delayInfo.totalMins > 0)
+      ? '<td style="color:#ef4444;font-weight:700;">+' + delayInfo.text + '</td>'
+      : '<td></td>';
+
     const r = el('tr');
-    r.innerHTML = '<td>#' + String(i).padStart(2,'0') + '</td><td>' + (b.jc || '-') + '</td><td>' + b.vehicle + '</td><td>' + (b.cust || '-') + '</td><td>' + (b.phone || '-') + '</td><td>' + b.status.toUpperCase() + '</td><td>' + (b.priority || 'MEDIUM').toUpperCase() + '</td><td>' + days + '</td><td>' + (b.mech || '-') + '</td><td>$' + (b.parts || 0) + '</td><td>$' + (b.labor || 0) + '</td><td>$' + rev.toFixed(2) + '</td><td>' + (b.gateIn || '-') + '</td><td>' + (calcTAT(b.gateIn) || '-') + '</td><td>' + (b.inTime || '-') + '</td><td>' + (b.outTime || '-') + '</td><td>' + (b.note || '-') + '</td>';
+    r.innerHTML = '<td>#' + String(i).padStart(2,'0') + '</td><td>' + (b.jc || '-') + '</td><td>' + b.vehicle + '</td><td>' + (b.cust || '-') + '</td><td>' + (b.phone || '-') + '</td><td>' + b.status.toUpperCase() + '</td><td>' + (b.priority || 'MEDIUM').toUpperCase() + '</td><td>' + days + '</td><td>' + (b.mech || '-') + '</td><td>$' + (b.parts || 0) + '</td><td>$' + (b.labor || 0) + '</td><td>$' + rev.toFixed(2) + '</td><td>' + (b.gateIn || '-') + '</td><td>' + (calcTAT(b.gateIn, b.rot) || '-') + '</td>' + delayCell + '<td>' + (b.inTime || '-') + '</td><td>' + (b.outTime || '-') + '</td><td>' + (b.note || '-') + '</td>';
     tb.appendChild(r);
   }
-  if (!tot) tb.innerHTML = '<tr><td colspan="17" style="text-align:center;color:#999">No vehicles for this day</td></tr>';
+  if (!tot) tb.innerHTML = '<tr><td colspan="18" style="text-align:center;color:#999">No vehicles for this day</td></tr>';
   $('pSum').innerHTML = '<div class="print-sum-box"><div class="n" style="color:#22c55e">' + idle + '</div><div class="l">Idle</div></div><div class="print-sum-box"><div class="n" style="color:#f59e0b">' + work + '</div><div class="l">Working</div></div><div class="print-sum-box"><div class="n" style="color:#06b6d4">' + done + '</div><div class="l">Complete</div></div><div class="print-sum-box"><div class="n" style="color:#ef4444">' + over + '</div><div class="l">Overdue</div></div><div class="print-sum-box"><div class="n" style="color:#ec4899">$' + totalRev.toFixed(2) + '</div><div class="l">Revenue</div></div>';
   
+  const pSameDayBody = $('pSameDayBody');
+  if (pSameDayBody) {
+    pSameDayBody.innerHTML = '';
+    let sameDayRows = [];
+    for (let i = 1; i <= S.set.bays; i++) {
+      const b = d[i];
+      if (b && b.sameDayHistory && b.sameDayHistory.length) {
+        b.sameDayHistory.forEach(h => {
+          const rev = (parseFloat(h.parts) || 0) + (parseFloat(h.labor) || 0);
+          const clearedTime = h.clearedAt ? new Date(h.clearedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '-';
+          sameDayRows.push({ bay: i, h: h, rev: rev, clearedTime: clearedTime });
+        });
+      }
+    }
+
+    if (!sameDayRows.length) {
+      pSameDayBody.innerHTML = '<tr><td colspan="17" style="text-align:center;color:#999">No previous jobs today</td></tr>';
+    } else {
+      sameDayRows.forEach(item => {
+        const h = item.h;
+        const delayInfo = getTATDelay(h.gateIn, h.rot, h.inDate, h.status, h.outTime, h.inTime);
+        const delayCell = (delayInfo && delayInfo.totalMins > 0)
+          ? '<td style="color:#ef4444;font-weight:700;">+' + delayInfo.text.trim() + '</td>'
+          : '<td></td>';
+
+        const tr = el('tr');
+        tr.innerHTML = '<td>#' + String(item.bay).padStart(2,'0') + '</td>' +
+          '<td>' + (h.jc || '-') + '</td>' +
+          '<td>' + (h.vehicle || '-') + '</td>' +
+          '<td>' + (h.cust || '-') + '</td>' +
+          '<td>' + (h.phone || '-') + '</td>' +
+          '<td>' + (h.status ? h.status.toUpperCase() : 'DONE') + '</td>' +
+          '<td>' + (h.priority ? h.priority.toUpperCase() : 'MEDIUM') + '</td>' +
+          '<td>' + (h.mech || '-') + '</td>' +
+          '<td>' + (h.gateIn || '-') + '</td>' +
+          '<td>' + (calcTAT(h.gateIn, h.rot) || '-') + '</td>' +
+          delayCell +
+          '<td>' + (h.outTime || '-') + '</td>' +
+          '<td>$' + (h.parts || 0) + '</td>' +
+          '<td>$' + (h.labor || 0) + '</td>' +
+          '<td>$' + item.rev.toFixed(2) + '</td>' +
+          '<td>' + (h.note || '-') + '</td>' +
+          '<td>' + item.clearedTime + '</td>';
+        pSameDayBody.appendChild(tr);
+      });
+    }
+  }
+
   const pHistBody = $('pHistBody');
   pHistBody.innerHTML = '';
   let histRows = [];
@@ -1747,6 +2916,7 @@ function doPrint() {
 function expPDF() { doPrint(); }
 
 function expWeeklyPDF() {
+  if (!isAdmin()) return;
   const end = new Date(S.date);
   const start = new Date(S.date); start.setDate(start.getDate() - 6);
   const num = S.set.prefix + 'WK-' + String(S.repNum).padStart(4, '0');
@@ -1790,17 +2960,26 @@ function expWeeklyPDF() {
 }
 
 function goTab(t) {
+  // EXECUTIVE TAB REDIRECT / PROTECTION
+  if ((t === 'reports' || t === 'settings') && !isAdmin()) {
+    toast('Access denied to restricted tab');
+    t = 'dash'; // Redirect to Dashboard
+  }
   document.querySelectorAll('.pane').forEach(function(p) { p.classList.remove('on'); });
   document.querySelectorAll('.tab').forEach(function(b) { b.classList.remove('on'); });
   $('pane-' + t).classList.add('on');
   const btn = document.querySelector('[data-t="' + t + '"]');
   if (btn) btn.classList.add('on');
-  if (t === 'reports') renderCharts();
-  if (t === 'settings') applySet();
+  if (t === 'reports' && isAdmin()) renderCharts();
+  if (t === 'settings' && isAdmin()) {
+    applySet();
+    renderUserDirectory();
+  }
   playSound('click');
 }
 
 function copyYesterday() {
+  if (!isAdmin()) return;
   const y = new Date(S.date); y.setDate(y.getDate() - 1);
   const ys = fmtDate(y);
   if (S.data[ys]) {
@@ -1810,6 +2989,7 @@ function copyYesterday() {
 }
 
 function cloneToTomorrow() {
+  if (!isAdmin()) return;
   const t = new Date(S.date); t.setDate(t.getDate() + 1);
   const ts = fmtDate(t);
   if (S.data[S.date]) {
@@ -1820,16 +3000,12 @@ function cloneToTomorrow() {
 }
 
 function resetDay() {
+  if (!isAdmin()) return;
   if (!confirm('Reset all bays for this day?')) return;
   S.data[S.date] = {};
   for (let i = 1; i <= S.set.bays; i++) S.data[S.date][i] = blankBay();
   save(); renderAll(); toast('Day reset');
 }
-
-// ============================================================
-//  START APPLICATION
-// ============================================================
-init();
 </script>
 </body>
 </html>
